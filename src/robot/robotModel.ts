@@ -236,7 +236,7 @@ export function createRobot(scene: Scene): RobotRig {
   for (const i of [-1, 0, 1]) {
     add(createSuperellipsoid(`vent${i}`, { rx: 0.075, ry: 0.012, rz: 0.03, e1: 0.5, e2: 0.5, rings: 8, segments: 16 }, scene), head, materials.joint, 0, 0.04 + i * 0.045, -0.262);
   }
-  const antenna = node("antenna", head, 0.06, 0.235, -0.02);
+  const antenna = node("antenna", head, 0, 0.24, 0);
   // Socket + coil spring: the antenna sits on a little helical spring so it can boing.
   add(CreateCylinder("antennaSocket", { diameter: 0.05, height: 0.02, tessellation: 16 }, scene), antenna, materials.joint, 0, 0.005, 0);
   const antennaCoil = node("antennaCoil", antenna, 0, 0.012, 0);

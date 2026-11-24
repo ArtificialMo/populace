@@ -50,6 +50,18 @@ export const lighting = {
   sunAzimuth: -2.45,
   sunIntensity: 3.6,
   hemiIntensity: 0.5,
+  /** Camera-relative back light on the robot only: a bright rim on its silhouette. */
+  rim: {
+    intensity: 7,
+    color: [1.0, 0.92, 0.82],
+    /** Downward tilt of the rim light (radians). */
+    elevation: 0.45,
+    /** Sideways bias (0 = straight behind; ± favours the right/left edge). */
+    sideBias: 0.25,
+    /** Grazing-angle sheen on the robot materials (makes the rim crisp). */
+    sheen: 1,
+    sheenRoughness: 0.35,
+  },
   exposure: 1.0,
   contrast: 1.0,
   /** Exp² fog density. ~0.012 fades the plane fully by ~170 m. */
