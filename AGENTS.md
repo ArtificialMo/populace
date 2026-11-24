@@ -1,6 +1,6 @@
-# AGENTS.md — Botho
+# AGENTS.md — Everybot
 
-Botho is a 3D browser game designed by the internet and built by AI agents.
+Everybot is a 3D browser game designed by the internet and built by AI agents.
 People reply to the release post on X with features, balance requests and bug
 reports; likes are votes; an AI agent implements the winners, tests, archives,
 deploys and announces the next numbered release. Every release stays playable

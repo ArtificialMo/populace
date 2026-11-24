@@ -1,6 +1,6 @@
 {
-  "name": "Botho — the internet's game",
-  "short_name": "Botho",
+  "name": "Everybot — the internet's game",
+  "short_name": "Everybot",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "any",

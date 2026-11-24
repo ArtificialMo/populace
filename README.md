@@ -1,4 +1,4 @@
-# Botho: the internet's game
+# Everybot: the internet's game
 
 > I'm giving the internet its own game studio. The developers? AI. The game designers? You.
 
@@ -90,7 +90,7 @@ outside gameplay code. Setup: **[docs/CREDENTIALS.md](docs/CREDENTIALS.md)**.
 > A little robot in an endless world.
 > Here's your robot. Now make a game.
 >
-> https://botho.pages.dev/
+> https://everybot.pages.dev/
 
 (That text is longer than 280 characters. It needs X Premium long posts, or split it:
 post 1 ends at "…every new version." and post 2 starts at "Every previous version…". Attach
@@ -98,5 +98,6 @@ post 1 ends at "…every new version." and post 2 starts at "Every previous vers
 
 ## Name
 
-See **[docs/NAME_RESEARCH.md](docs/NAME_RESEARCH.md)**. *Botho* is Setswana for
-"humanity": a person is a person through other people.
+*Everybot* = everyone + robot: one little robot, built by everybody.
+(Originally researched as "Botho", see [docs/NAME_RESEARCH.md](docs/NAME_RESEARCH.md);
+renamed because `everybot.pages.dev` was available.)

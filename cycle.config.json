@@ -7,12 +7,12 @@
   "minLikesForFeature": 2,
   "dryRun": true,
   "x": {
-    "account": "playbotho",
+    "account": "playeverybot",
     "maxRepliesToFetch": 3000,
     "minAccountAgeDays": 7
   },
   "site": {
-    "pagesProject": "botho",
+    "pagesProject": "everybot",
     "productionBranch": "main",
     "previewBranch": "release-candidate"
   },
