@@ -47,7 +47,7 @@ export const jumping = {
   /** Horizontal speed kept when jumping (1 = all). */
   jumpMomentumKeep: 1,
   /** Brace before take-off: a jump pressed on the ground crouches this long, then launches. s (0 = instant) */
-  jumpSquat: 0.06,
+  jumpSquat: 0.09,
 } as const;
 
 export const camera = {
@@ -113,9 +113,9 @@ export const animation = {
   landingDropPerSpeed: 0.022,
   maxLandingDrop: 0.2,
   /** Jump brace: how far the hips dip, how much the trunk leans and the arms swing back. m / rad */
-  jumpSquatDepth: 0.075,
-  jumpSquatLean: 0.14,
-  jumpSquatArms: 0.55,
+  jumpSquatDepth: 0.13,
+  jumpSquatLean: 0.26,
+  jumpSquatArms: 0.85,
   /** Landing crouch: depth per m/s of impact speed, clamped; total duration. m / s */
   landCrouchPerSpeed: 0.016,
   landCrouchMin: 0.035,
