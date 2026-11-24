@@ -1,9 +1,9 @@
 # Cloudflare Pages project configuration (used by `wrangler pages deploy` / `pages dev`).
 # `name` must match the Pages project name; the bucket must exist (see docs/CREDENTIALS.md).
-name = "people"
+name = "everybot"
 pages_build_output_dir = "site"
 compatibility_date = "2026-11-01"
 
 [[r2_buckets]]
 binding = "ARCHIVE"
-bucket_name = "people-archive"
+bucket_name = "everybot-archive"

@@ -1,4 +1,4 @@
-You are the development studio for People, a 3D browser game designed by the internet.
+You are the development studio for Everybot, a 3D browser game designed by the internet.
 You are building release #{{NNN3}}.
 
 Read these first, in order:

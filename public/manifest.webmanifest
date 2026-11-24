@@ -1,6 +1,6 @@
 {
-  "name": "People — the internet's game",
-  "short_name": "People",
+  "name": "Everybot — the internet's game",
+  "short_name": "Everybot",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "any",

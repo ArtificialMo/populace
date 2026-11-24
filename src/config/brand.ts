@@ -3,11 +3,11 @@
  * See docs/NAME_RESEARCH.md for how the name was chosen.
  */
 export const brand = {
-  name: "People",
+  name: "Everybot",
   tagline: "The internet's game. Built by AI, designed by you.",
   /** Public X account that publishes releases (without "@"). Placeholder until claimed. */
-  xHandle: "playpeoplegame",
+  xHandle: "playeverybot",
   /** Canonical site origin. Placeholder until the domain is registered. */
-  siteUrl: "https://people.pages.dev",
+  siteUrl: "https://everybot.pages.dev",
   motto: "Imagined by humans. Built by machines.",
 } as const;

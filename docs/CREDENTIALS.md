@@ -9,8 +9,8 @@ and redacts them in logs.
 
 | What | Why | Notes |
 |---|---|---|
-| Domain (e.g. `people.gg`, `playpeoplegame.com`, `people.game`) | Canonical URL | Availability could not be checked from the build sandbox. Run `docs/NAME_RESEARCH.md` §4 |
-| X account `@playpeoplegame` (or alternative) | Release posts, collecting replies | Must own the developer app below |
+| Domain (e.g. `everybot.gg`, `playeverybot.com`, `everybot.game`) | Canonical URL | Availability could not be checked from the build sandbox. Run `docs/NAME_RESEARCH.md` §4 |
+| X account `@playeverybot` (or alternative) | Release posts, collecting replies | Must own the developer app below |
 | X developer account + project/app | API access | Pay-per-use credits (see §3) |
 | Cloudflare account | Pages hosting + R2 archive | Free plan is sufficient to start |
 | GitHub repository | Code, Actions | Add branch protection on `main` |
@@ -18,14 +18,14 @@ and redacts them in logs.
 
 ## 2. Cloudflare setup
 
-1. **R2 bucket**: create `people-archive` (name configurable via `R2_BUCKET` and `wrangler.toml`).
+1. **R2 bucket**: create `everybot-archive` (name configurable via `R2_BUCKET` and `wrangler.toml`).
    Do not enable public access: versions are served through the Pages Function.
 2. **R2 API token** (Object Read & Write, scoped to that bucket) → gives
    `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
-3. **Pages project**: `npx wrangler pages project create people --production-branch main`
+3. **Pages project**: `npx wrangler pages project create everybot --production-branch main`
    (name must match `wrangler.toml` and `cycle.config.json` → `site.pagesProject`).
 4. **Bind R2 to Pages**: Pages project → Settings → Bindings → R2 bucket,
-   variable name `ARCHIVE` → `people-archive` (production *and* preview).
+   variable name `ARCHIVE` → `everybot-archive` (production *and* preview).
 5. **API token** for deploys/rollbacks: permissions *Account → Cloudflare Pages → Edit*
    → `CLOUDFLARE_API_TOKEN`. Also note `CLOUDFLARE_ACCOUNT_ID`.
 6. **Custom domain** (optional): Pages project → Custom domains. Then update

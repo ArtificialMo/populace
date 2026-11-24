@@ -54,5 +54,5 @@ jobs:
       - if: env.DRY_RUN != '1'
         run: |
           git add releases/
-          git -c user.name="people-release" -c user.email="release@users.noreply.github.com" commit -m "Release metadata" || exit 0
+          git -c user.name="everybot-release" -c user.email="release@users.noreply.github.com" commit -m "Release metadata" || exit 0
           git push origin HEAD:main
