@@ -151,9 +151,9 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
   blob.rotation.x = Math.PI / 2;
   const bmat = new PBRMaterial("blobMat", scene);
   bmat.unlit = true;
-  bmat.albedoColor = new Color3(0.12, 0.09, 0.07);
+  bmat.albedoColor = new Color3(floor.blobColor[0], floor.blobColor[1], floor.blobColor[2]);
   bmat.opacityTexture = makeBlobTexture(scene);
-  bmat.alpha = 0.55;
+  bmat.alpha = floor.blobOpacity;
   bmat.disableDepthWrite = true;
   bmat.backFaceCulling = true;
   blob.material = bmat;
@@ -197,7 +197,7 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
       const k = 1 / (1 + h * 1.4);
       blob.position.set(x, groundY + 0.003, z);
       blob.scaling.setAll(0.6 + 0.4 * k);
-      bmat.alpha = 0.55 * k * k;
+      bmat.alpha = floor.blobOpacity * k * k;
     },
     addShadowCaster(mesh) {
       shadowGen.addShadowCaster(mesh, false);

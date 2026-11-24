@@ -45,7 +45,8 @@ export function createReflections(
   ssr.useFresnel = R.useFresnel;
   ssr.attenuateScreenBorders = true;
   ssr.attenuateIntersectionDistance = true;
-  ssr.attenuateIntersectionIterations = true;
+  // Off: with fine steps, distant hits (the head) used most iterations and faded out.
+  ssr.attenuateIntersectionIterations = false;
   ssr.attenuateFacingCamera = false;
   ssr.clipToFrustum = true;
   // Materials apply tone mapping + gamma themselves; SSR reads and writes gamma-space colour.

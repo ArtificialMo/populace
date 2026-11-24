@@ -12,7 +12,7 @@ export const palette = {
   fog: [0.92, 0.78, 0.66],
   sunColor: [1.0, 0.86, 0.7],
   /** Floor base coat colour: dark gunmetal (for a metallic base this is its reflectance tint). */
-  ground: [0.15, 0.14, 0.135],
+  ground: [0.3, 0.29, 0.285],
   groundLine: [0.42, 0.33, 0.27],
   hemiSky: [0.55, 0.66, 0.92],
   hemiGround: [0.8, 0.6, 0.45],
@@ -99,8 +99,8 @@ export const floor = {
    * Car-paint finish: metallic, semi-gloss base coat (soft reflections) under a
    * mirror clear coat (sharp reflections). See `coat` below.
    */
-  tileRoughness: 0.22,
-  tileMetallic: 0.9,
+  tileRoughness: 0.12,
+  tileMetallic: 1,
   /** Lacquered finish: dielectric reflectance multiplier (1 = 4% F0, 4.5 ≈ 18%). Makes the floor mirror the robot. */
   reflectanceFactor: 1,
   /** Inlaid lines: matte, non-reflective enamel (the tiles are the mirror; lines are inverse). */
@@ -114,11 +114,14 @@ export const floor = {
   minorLineWidth: 1.5,
   majorLineWidth: 2.5,
   /** Sky (IBL) reflection on the floor. Low so grazing-angle Fresnel doesn't wash the dark floor out. */
-  environmentIntensity: 0.62,
+  environmentIntensity: 0.75,
   /**
    * Top layer: clear lacquer coat (Babylon PBR clear coat) giving the sharp mirror
    * reflection over the glossy base. Two layers = crisp reflection with a soft glow beneath.
    */
+  /** Contact shadow blob under the robot. */
+  blobColor: [0.0, 0.0, 0.0],
+  blobOpacity: 0.92,
   coat: { intensity: 1, roughness: 0.0, indexOfRefraction: 1.5 },
   /**
    * Bump on the grid lines only: each line is a raised, rounded bead (tiles stay flat).
@@ -150,7 +153,7 @@ export const reflections = {
   /** World-space ray length. m */
   maxDistance: 24,
   /** Ray-march step in screen pixels per tier (larger = faster, coarser). */
-  step: { low: 4, medium: 2, high: 1 },
+  step: { low: 4, medium: 3, high: 2 },
   thickness: 0.1,
   reflectionSpecularFalloffExponent: 1.4,
   /** Only surfaces at least this reflective get SSR: the lacquered floor (~9%), not the robot shell (4%). */
