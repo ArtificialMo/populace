@@ -200,3 +200,31 @@ html, body {
   .perf { min-width: 0; padding: 5px 8px; }
   .perf__row:not(:first-child) { display: none; }
 }
+
+/* ---- Pause ---- */
+.pause-btn {
+  display: none; pointer-events: auto; flex: none; width: 40px; height: 40px; margin-right: 8px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.6); background: var(--glass); cursor: pointer;
+  align-items: center; justify-content: center; gap: 4px;
+  backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 6px 24px rgba(60, 40, 20, 0.08);
+}
+.pause-btn span { display: block; width: 4px; height: 14px; border-radius: 2px; background: var(--ink); }
+.has-touch .pause-btn { display: inline-flex; }
+.pause {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: auto;
+  background: rgba(23, 24, 28, 0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.pause[hidden] { display: none; }
+.pause__card {
+  display: grid; justify-items: center; gap: 14px; padding: 24px 32px 20px; border-radius: var(--radius);
+  background: var(--glass-strong); color: var(--ink); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.25);
+}
+.pause__title { margin: 0; font-weight: 800; font-size: 22px; letter-spacing: -0.02em; }
+.pause__resume {
+  font: 700 15px var(--font); padding: 10px 26px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--accent); color: #fff;
+}
+.pause__resume:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pause__tip { margin: 0; font-size: 12px; color: var(--ink-soft); }
+.has-touch .pause__tip--desktop { display: none; }

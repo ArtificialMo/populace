@@ -62,7 +62,12 @@ export function mountHud(): Hud {
   const chip = h("span", "brand__chip", `Post ${versionLabel(build.version)}`);
   const title = h("span", "brand__title", build.title);
   mark.append(word, chip, title);
-  bar.append(mark);
+  // Pause button (touch devices; desktop uses Esc).
+  const pauseBtn = h("button", "pause-btn");
+  pauseBtn.type = "button";
+  pauseBtn.setAttribute("aria-label", "Pause");
+  pauseBtn.append(h("span"), h("span"));
+  bar.append(pauseBtn, mark);
   const side = h("div", "hud__side");
   const perf = h("div", "perf");
   perf.setAttribute("aria-hidden", "true");
@@ -84,6 +89,7 @@ export function mountHud(): Hud {
       ["Shift", "run"],
       ["Space", "jump"],
       ["Mouse", "look"],
+      ["Esc", "pause"],
     ].map(([k, v]) => {
       const s = h("span", "hint__item");
       s.append(h("kbd", "", k), document.createTextNode(` ${v}`));
@@ -91,13 +97,61 @@ export function mountHud(): Hud {
     }),
   );
   root.append(hint);
+
+  // Pause screen.
+  const pauseScreen = h("div", "pause");
+  pauseScreen.hidden = true;
+  pauseScreen.setAttribute("role", "dialog");
+  pauseScreen.setAttribute("aria-label", "Paused");
+  const card = h("div", "pause__card");
+  const resumeBtn = h("button", "pause__resume", "Resume");
+  resumeBtn.type = "button";
+  card.append(h("p", "pause__title", "Paused"), resumeBtn, h("p", "pause__tip pause__tip--desktop", "Press Esc to resume"));
+  pauseScreen.append(card);
+  root.append(pauseScreen);
   document.body.append(root);
 
   const panel = buildPanel();
   mark.addEventListener("click", () => panel.open());
+  let gameRef: Game | null = null;
+  let paused = false;
+  let lastPauseChange = 0;
+  let ownUnlock = false;
+  const setPaused = (on: boolean) => {
+    if (!gameRef || on === paused) return;
+    paused = on;
+    lastPauseChange = performance.now();
+    gameRef.paused = on;
+    gameRef.input.enabled = !on && !panel.isOpen;
+    pauseScreen.hidden = !on;
+    pauseBtn.setAttribute("aria-pressed", String(on));
+    if (on && document.pointerLockElement) {
+      ownUnlock = true;
+      document.exitPointerLock();
+    }
+    if (!on) resumeBtn.blur();
+  };
+  pauseBtn.addEventListener("click", () => setPaused(!paused));
+  resumeBtn.addEventListener("click", () => setPaused(false));
+  pauseScreen.addEventListener("pointerdown", (e) => {
+    if (e.target === pauseScreen) setPaused(false);
+  });
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyT" && !e.repeat && !(e.target instanceof HTMLInputElement)) panel.toggle();
-    if (e.code === "Escape") panel.close();
+    if (e.code === "Escape" && !e.repeat) {
+      if (panel.isOpen) panel.close();
+      // A pointer-lock release already paused on this very press: don't flip it back.
+      else if (performance.now() - lastPauseChange > 250) setPaused(!paused);
+    }
+  });
+  // While the mouse is captured, the browser eats Esc to release it: pause when that happens.
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement) return;
+    if (ownUnlock) ownUnlock = false;
+    else if (!panel.isOpen) setPaused(true);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) setPaused(true);
   });
 
   return {
@@ -111,9 +165,13 @@ export function mountHud(): Hud {
         if (moved > 2.5) hint.classList.add("is-hidden");
       });
       startPerfOverlay(game, perf);
+      gameRef = game;
       panel.onToggle = (open) => {
-        game.input.enabled = !open;
-        if (open && document.pointerLockElement) document.exitPointerLock();
+        game.input.enabled = !open && !paused;
+        if (open && document.pointerLockElement) {
+          ownUnlock = true;
+          document.exitPointerLock();
+        }
       };
     },
   };
@@ -187,6 +245,9 @@ function buildPanel() {
   let loaded = false;
   const api = {
     onToggle: (_open: boolean) => {},
+    get isOpen() {
+      return overlay.classList.contains("is-open");
+    },
     open() {
       overlay.hidden = false;
       requestAnimationFrame(() => overlay.classList.add("is-open"));
