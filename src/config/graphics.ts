@@ -12,7 +12,7 @@ export const palette = {
   fog: [0.92, 0.78, 0.66],
   sunColor: [1.0, 0.86, 0.7],
   /** Floor base coat colour: dark gunmetal (for a metallic base this is its reflectance tint). */
-  ground: [0.3, 0.29, 0.285],
+  ground: [0.26, 0.25, 0.245],
   groundLine: [0.42, 0.33, 0.27],
   hemiSky: [0.55, 0.66, 0.92],
   hemiGround: [0.8, 0.6, 0.45],
@@ -58,15 +58,13 @@ export const lighting = {
 
 export const shadows = {
   /** Shadow map resolution per quality tier. */
-  mapSize: { low: 1024, medium: 2048, high: 2048 },
+  mapSize: { low: 1024, medium: 2048, high: 4096 },
   /** Half-size of the shadow frustum centred on the robot. m */
   frustumHalfSize: 3.2,
   /** Darkness 0 (black) .. 1 (no shadow). */
-  darkness: 0.18,
+  darkness: 0.0,
   bias: 0.00012,
   normalBias: 0.012,
-  /** Penumbra softness for contact-hardening shadows. */
-  contactHardeningLightSizeUVRatio: 0.035,
 } as const;
 
 export type QualityTier = "low" | "medium" | "high";
@@ -99,8 +97,8 @@ export const floor = {
    * Car-paint finish: metallic, semi-gloss base coat (soft reflections) under a
    * mirror clear coat (sharp reflections). See `coat` below.
    */
-  tileRoughness: 0.12,
-  tileMetallic: 1,
+  tileRoughness: 0.4,
+  tileMetallic: 0.6,
   /** Lacquered finish: dielectric reflectance multiplier (1 = 4% F0, 4.5 ≈ 18%). Makes the floor mirror the robot. */
   reflectanceFactor: 1,
   /** Inlaid lines: matte, non-reflective enamel (the tiles are the mirror; lines are inverse). */
@@ -127,7 +125,7 @@ export const floor = {
    * Bump on the grid lines only: each line is a raised, rounded bead (tiles stay flat).
    * `bump` scales the normal map; `lineHeight` is the bead height used to generate it.
    */
-  bump: 1,
+  bump: 0.6,
   lineHeight: 1.2,
 } as const;
 

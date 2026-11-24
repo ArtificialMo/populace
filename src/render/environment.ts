@@ -85,17 +85,13 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
   hemi.specular = Color3.Black();
   hemi.intensity = lighting.hemiIntensity;
 
-  // --- Shadows: tight frustum around the player, contact-hardening (PCSS) for soft penumbrae ---
+  // --- Shadows: tight frustum around the player, PCF filtering ---
+  // Not PCSS (contact hardening): its rotated sample pattern left visible speckle/dither
+  // in the penumbra (on the shoes and in their reflection). PCF is smooth and crisper.
   const size = shadows.mapSize[quality];
   const shadowGen = new ShadowGenerator(size, sun, true);
-  if (quality === "low") {
-    shadowGen.usePercentageCloserFiltering = true;
-    shadowGen.filteringQuality = ShadowGenerator.QUALITY_LOW;
-  } else {
-    shadowGen.useContactHardeningShadow = true;
-    shadowGen.contactHardeningLightSizeUVRatio = shadows.contactHardeningLightSizeUVRatio;
-    shadowGen.filteringQuality = quality === "high" ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
-  }
+  shadowGen.usePercentageCloserFiltering = true;
+  shadowGen.filteringQuality = quality === "low" ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_HIGH;
   shadowGen.bias = shadows.bias;
   shadowGen.normalBias = shadows.normalBias;
   shadowGen.setDarkness(shadows.darkness);
