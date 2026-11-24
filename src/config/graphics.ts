@@ -175,27 +175,45 @@ export const reflections = {
 } as const;
 
 /**
- * SUN GLINTS (src/render/glint.ts): star sprites where the sun's hot spot reflects into the
- * camera, drawn on top of everything. Strength follows the highlight's brightness through a
- * hard knee: below `threshold` nothing, from `threshold + knee` full blast.
+ * SUN GLINTS (src/render/glint.ts): photographic glare where the sun's hot spot reflects into
+ * the camera, drawn on top of everything. Strength follows the highlight's brightness: a small
+ * glare for weak/grazing/distant hot spots, a hard knee to full blast when everything lines up.
  */
 export const glint = {
   enabled: true,
+  /** Small-glare tier: starts at `softStart` brightness and reaches `softLevel` of full size. */
+  softStart: 0.03,
+  softLevel: 0.4,
+  /** Below this energy the glare follows a square-root curve so small glints stay visible. */
+  perceptualKnee: 0.35,
+  /** Hard knee: from `threshold` to `threshold + knee` the glare jumps to full blast. */
   threshold: 0.35,
   knee: 0.2,
-  /** Highlight sharpness used for the brightness falloff (GGX alpha; smaller = narrower window). */
+  /** Distance fade: full within `fadeDistance` metres, then ~1/d down to `minDistanceFade`. */
+  fadeDistance: 4,
+  minDistanceFade: 0.3,
+  /** Highlight sharpness (GGX alpha): sharp lobe for the full-blast tier, wide lobe for the small glare. */
   robotRoughness: 0.035,
-  /** Sprite size as a fraction of screen height (constant on screen, like a lens effect). */
-  robotScreenSize: 0.22,
-  floorScreenSize: 0.16,
+  softRoughness: 0.16,
+  /** Base sprite size as a fraction of screen height (it grows with energy). */
+  robotScreenSize: 0.36,
+  floorScreenSize: 0.3,
   intensity: 1.0,
   floorIntensity: 0.8,
   color: [1.0, 0.96, 0.9],
-  /** Star points and fixed rotation (a lens effect: no spin or twinkle). */
+  /** Diffraction spikes (a six-blade aperture) and their fixed rotation. */
   rays: 6,
   rotation: 0.3,
-  /** Colour separation along the rays (red reaches further, blue shorter). */
+  /** Colour separation along the spikes (red reaches further, blue shorter). */
   dispersion: 0.2,
+  /** Lens ghosts: placed at `at` along glint -> screen centre (1 = centre, 2 = mirrored). */
+  ghostThreshold: 0.25,
+  ghosts: [
+    { at: 0.55, size: 0.035, strength: 0.07, color: [1.0, 0.72, 0.42] },
+    { at: 1.35, size: 0.06, strength: 0.05, color: [0.55, 1.0, 0.7] },
+    { at: 1.8, size: 0.02, strength: 0.09, color: [0.7, 0.72, 1.0] },
+    { at: 2.3, size: 0.09, strength: 0.035, color: [1.0, 0.6, 0.85] },
+  ],
 } as const;
 
 /**

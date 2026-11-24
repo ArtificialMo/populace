@@ -63,8 +63,9 @@ function makeMaterials(scene: Scene) {
   shell.metallic = 0;
   shell.roughness = 0.38;
   shell.clearCoat.isEnabled = true;
-  shell.clearCoat.intensity = 0.6;
-  shell.clearCoat.roughness = 0.12;
+  // Clear coat rough enough to give the sun a visible, soft-edged highlight (not a pinprick).
+  shell.clearCoat.intensity = 0.8;
+  shell.clearCoat.roughness = 0.24;
   shell.environmentIntensity = 0.9;
 
   const accent = new PBRMaterial("robotAccent", scene);

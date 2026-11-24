@@ -12,16 +12,21 @@ import type { TargetCamera } from "@babylonjs/core/Cameras/targetCamera";
 import { glint as G, floor as F, lighting } from "../config/graphics.ts";
 
 /**
- * SUN GLINTS: star-shaped glints where the sun's hot spot reflects into the camera, drawn as
+ * SUN GLINTS: photographic glare where the sun's hot spot reflects into the camera, drawn as
  * camera-facing sprites in an overlay pass (a utility layer) so they sit on top of everything,
- * post effects included. Not a screen-wide effect: two small quads.
+ * post effects included. Not a screen-wide effect: a handful of small quads.
  *
- *  - Robot: for each glossy face of the head we find how far the sun/camera half-vector is from
- *    the face's cone of normals, and evaluate the specular highlight brightness there (GGX
- *    falloff). A hard knee maps brightness to glint strength, so it snaps from 0 to 100 % within
- *    about a degree; the brighter the hot spot, the stronger the glint. Shown at the mirror point.
- *  - Floor: the sun's mirror image on the lacquered tiles (glint off on the matte grid lines,
- *    in the robot's shadow, behind the robot, and faded by fog). Grazing views are brighter (Fresnel).
+ * Where: the robot's head (the face whose curvature can mirror the sun to the camera, evaluated
+ * with a GGX highlight falloff) and the floor (the sun's mirror image on the lacquered tiles).
+ * Highlight brightness becomes glare energy in two tiers: a small glare for weak, grazing or
+ * distant hot spots, and a hard knee that jumps to full blast when everything lines up. Energy then drives every lens component, like a real photograph:
+ *  - core and veiling glow grow with energy;
+ *  - six diffraction spikes (a six-blade aperture) lengthen and brighten, taper to their tips,
+ *    and separate into colour (dispersion);
+ *  - a faint rainbow halo ring appears on strong hits;
+ *  - lens ghosts: tinted aperture-shaped discs on the line from the glint through the screen
+ *    centre, sliding as the glint moves.
+ * No fake animation: everything follows the real sun, surface and camera geometry.
  */
 
 const vertex = /* wgsl */ `
@@ -37,43 +42,67 @@ fn main(input : VertexInputs) -> FragmentInputs {
 }
 `;
 
-const fragment = /* wgsl */ `
+const starFragment = /* wgsl */ `
 varying vUV : vec2<f32>;
 uniform color : vec3<f32>;
-uniform intensity : f32;
+uniform energy : f32;
 uniform rotation : f32;
 uniform rays : f32;
 uniform dispersion : f32;
 const PI = 3.14159265;
 
-// One star channel: soft core + tapered rays. 'len' scales ray length (per colour channel).
-fn star(p : vec2<f32>, len : f32, axes : i32) -> f32 {
+// One colour channel of the glare; 'k' scales the radius per channel (dispersion).
+fn glare(p0 : vec2<f32>, k : f32, e : f32, axes : i32) -> f32 {
+  let p = p0 / k;
   let r = length(p);
   let a = atan2(p.y, p.x) + uniforms.rotation;
-  var v = exp(-r * r * 38.0) * 0.9 + exp(-r * 4.5) * 0.22;
-  for (var k = 0; k < axes; k++) {
-    let ang = a - f32(k) * PI / f32(axes);
-    let along = abs(cos(ang)) * r / len;
+  // Core (grows with energy) and veiling glow.
+  let core = 0.035 + 0.045 * min(e, 1.5);
+  var v = exp(-(r * r) / (core * core)) * (0.8 + 0.6 * e);
+  v += exp(-r / (0.08 + 0.1 * min(e, 1.5))) * 0.28 * e;
+  // Diffraction spikes: length and brightness follow energy; they taper to nothing.
+  let len = 0.3 + 0.55 * min(e, 1.4);
+  for (var i = 0; i < axes; i++) {
+    let ang = a - f32(i) * PI / f32(axes);
+    let t = clamp(abs(cos(ang)) * r / len, 0.0, 1.0);
     let perp = abs(sin(ang)) * r;
-    // Taper: the ray narrows and fades smoothly to nothing at its tip.
-    let t = clamp(along, 0.0, 1.0);
-    let width = mix(0.045, 0.006, t);
-    let fade = (1.0 - t) * (1.0 - t) * (1.0 - smoothstep(0.75, 1.0, t));
-    v += exp(-(perp * perp) / (width * width)) * fade * 0.75;
+    let width = mix(0.03, 0.004, t);
+    v += exp(-(perp * perp) / (width * width)) * (1.0 - t) * (1.0 - t) * 0.7 * min(e, 1.3);
   }
-  return v;
+  // Rainbow halo ring on strong hits.
+  let ring = exp(-pow((r - 0.62) / 0.035, 2.0)) * 0.09 * smoothstep(0.6, 1.2, e);
+  return v + ring;
 }
 
 @fragment
 fn main(input : FragmentInputs) -> FragmentOutputs {
   let p = (fragmentInputs.vUV - vec2<f32>(0.5)) * 2.0;
   let axes = i32(uniforms.rays * 0.5);
-  // Colour separation: red rays reach a little further than green, blue a little shorter
-  // (lens dispersion), giving coloured fringes toward the tips.
+  let e = uniforms.energy;
   let d = uniforms.dispersion;
-  let rgb = vec3<f32>(star(p, 0.95 * (1.0 + d), axes), star(p, 0.95, axes), star(p, 0.95 * (1.0 - d), axes));
+  let rgb = vec3<f32>(glare(p, 1.0 + d, e, axes), glare(p, 1.0, e, axes), glare(p, 1.0 - d, e, axes));
   let edge = 1.0 - smoothstep(0.85, 1.0, length(p));
-  fragmentOutputs.color = vec4<f32>(uniforms.color * rgb * uniforms.intensity * edge, 1.0);
+  fragmentOutputs.color = vec4<f32>(uniforms.color * rgb * edge, 1.0);
+}
+`;
+
+const ghostFragment = /* wgsl */ `
+varying vUV : vec2<f32>;
+uniform color : vec3<f32>;
+uniform energy : f32;
+uniform rotation : f32;
+@fragment
+fn main(input : FragmentInputs) -> FragmentOutputs {
+  let p0 = (fragmentInputs.vUV - vec2<f32>(0.5)) * 2.0;
+  let c = cos(uniforms.rotation);
+  let s = sin(uniforms.rotation);
+  let p = abs(vec2<f32>(c * p0.x - s * p0.y, s * p0.x + c * p0.y));
+  // Hexagonal aperture shape, soft edge, slightly brighter rim (as real lens ghosts look).
+  let hex = max(p.x * 0.8660254 + p.y * 0.5, p.y);
+  let body = 1.0 - smoothstep(0.8, 0.95, hex);
+  let rim = smoothstep(0.55, 0.9, hex) * body;
+  let v = (body * 0.55 + rim * 0.6) * uniforms.energy;
+  fragmentOutputs.color = vec4<f32>(uniforms.color * v, 1.0);
 }
 `;
 
@@ -89,7 +118,7 @@ interface Face {
 
 export interface Glints {
   update(): void;
-  /** Current strengths 0..1 (debug/tests). */
+  /** Current glare energies (debug/tests). */
   readonly robot: number;
   readonly floor: number;
 }
@@ -107,33 +136,27 @@ function ggxFalloff(off: number, alpha: number): number {
   return (a2 * a2) / (d * d);
 }
 
+type Sprite = { mesh: Mesh; mat: ShaderMaterial };
+
 export function createGlints(scene: Scene, camera: TargetCamera, head: TransformNode, robotRoot: TransformNode, toSun: Vector3): Glints {
   // Overlay pass: rendered after the main scene and its post-processing, no shared depth.
   const layer = new UtilityLayerRenderer(scene, false);
   const overlay = layer.utilityLayerScene;
 
-  const makeSprite = (name: string) => {
+  const makeSprite = (name: string, fragmentSource: string, uniforms: string[]): Sprite => {
     const mat = new ShaderMaterial(
       name,
       overlay,
-      { vertexSource: vertex, fragmentSource: fragment },
-      {
-        attributes: ["position", "uv"],
-        uniforms: ["color", "intensity", "rotation", "rays", "dispersion"],
-        uniformBuffers: ["Scene", "Mesh"],
-        shaderLanguage: ShaderLanguage.WGSL,
-        needAlphaBlending: true,
-      },
+      { vertexSource: vertex, fragmentSource },
+      { attributes: ["position", "uv"], uniforms, uniformBuffers: ["Scene", "Mesh"], shaderLanguage: ShaderLanguage.WGSL, needAlphaBlending: true },
     );
     mat.alphaMode = Constants.ALPHA_ADD;
     mat.disableDepthWrite = true;
     mat.depthFunction = Constants.ALWAYS;
     mat.backFaceCulling = false;
     mat.setColor3("color", new Color3(G.color[0], G.color[1], G.color[2]));
-    mat.setFloat("rays", G.rays);
-    mat.setFloat("intensity", 0);
+    mat.setFloat("energy", 0);
     mat.setFloat("rotation", G.rotation);
-    mat.setFloat("dispersion", G.dispersion);
     const mesh = CreatePlane(name, { size: 1 }, overlay);
     mesh.material = mat;
     mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
@@ -142,8 +165,18 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
     mesh.alwaysSelectAsActiveMesh = true;
     return { mesh, mat };
   };
-  const robotSprite = makeSprite("glintRobot");
-  const floorSprite = makeSprite("glintFloor");
+  const starUniforms = ["color", "energy", "rotation", "rays", "dispersion"];
+  const robotStar = makeSprite("glintRobot", starFragment, starUniforms);
+  const floorStar = makeSprite("glintFloor", starFragment, starUniforms);
+  for (const s of [robotStar, floorStar]) {
+    s.mat.setFloat("rays", G.rays);
+    s.mat.setFloat("dispersion", G.dispersion);
+  }
+  const ghosts = G.ghosts.map((g, i) => {
+    const s = makeSprite(`glintGhost${i}`, ghostFragment, ["color", "energy", "rotation"]);
+    s.mat.setColor3("color", new Color3(g.color[0], g.color[1], g.color[2]));
+    return { ...s, cfg: g };
+  });
 
   // Glossy faces of the head, in head-local space. Visor = the glass screen.
   const faces: Face[] = [
@@ -163,31 +196,71 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
   const best = new Vector3();
   const tangent = new Vector3();
   const pt = new Vector3();
-  let robotStrength = 0;
-  let floorStrength = 0;
+  const tmp = new Vector3();
+  const dir = new Vector3();
+  let robotEnergy = 0;
+  let floorEnergy = 0;
 
+  const tanHalf = () => Math.tan(camera.fov / 2);
   /** World size that keeps a sprite at `fraction` of the screen height at distance `d`. */
-  const screenSize = (fraction: number, d: number) => fraction * 2 * d * Math.tan(camera.fov / 2);
-  /** Hard knee: brightness below `threshold` gives nothing, `threshold + knee` and above full blast. */
-  const knee = (b: number) => smooth(G.threshold, G.threshold + G.knee, b);
+  const screenSize = (fraction: number, d: number) => fraction * 2 * d * tanHalf();
+  /**
+   * Brightness -> glare energy. Two tiers: a small glare that rises softly from `softStart`
+   * (weak, grazing or distant hot spots), and a hard knee at `threshold` that jumps to full
+   * blast when sun, surface and camera line up.
+   */
+  const energyOf = (sharp: number, wide: number) =>
+    G.softLevel * wide * smooth(G.softStart, G.softStart * 3, wide) + (1 - G.softLevel) * sharp * smooth(G.threshold, G.threshold + G.knee, sharp);
+  /** Farther hot spots throw smaller, dimmer glare. */
+  const distanceFade = (d: number) => Math.min(1, Math.max(G.minDistanceFade, G.fadeDistance / Math.max(d, 1e-3)));
 
-  const place = (s: { mesh: Mesh; mat: ShaderMaterial }, at: Vector3, strength: number, fraction: number, rotationOffset: number) => {
-    s.mesh.isVisible = strength > 0.002;
+  const placeStar = (s: Sprite, at: Vector3, energy: number, fraction: number, rotationOffset: number) => {
+    s.mesh.isVisible = energy > 0.002;
     if (!s.mesh.isVisible) return;
     s.mesh.position.copyFrom(at);
-    // No fake animation: size and brightness follow only the real highlight strength.
     const d = Vector3.Distance(camera.globalPosition, at);
-    s.mesh.scaling.setAll(screenSize(fraction, d) * (0.55 + 0.45 * strength));
-    s.mat.setFloat("intensity", G.intensity * strength);
+    // Bigger, brighter hot spots throw a bigger glare.
+    // Perceptual curve: weak hot spots still read as a small star, strong ones go full blast.
+    const shown = energy < G.perceptualKnee ? G.perceptualKnee * Math.sqrt(energy / G.perceptualKnee) : energy;
+    s.mesh.scaling.setAll(screenSize(fraction, d) * (0.45 + 0.55 * Math.min(shown, 1.5)));
+    s.mat.setFloat("energy", shown * G.intensity);
     s.mat.setFloat("rotation", G.rotation + rotationOffset);
+  };
+
+  /** Lens ghosts for the strongest glint: along the line from it through the screen centre. */
+  const placeGhosts = (at: Vector3, energy: number) => {
+    const view = camera.getViewMatrix();
+    Vector3.TransformCoordinatesToRef(at, view, tmp);
+    const aspect = scene.getEngine().getAspectRatio(camera);
+    const th = tanHalf();
+    const onScreen = tmp.z > 0.1;
+    const nx = onScreen ? tmp.x / (tmp.z * th * aspect) : 0;
+    const ny = onScreen ? tmp.y / (tmp.z * th) : 0;
+    const show = onScreen && Math.abs(nx) < 1.1 && Math.abs(ny) < 1.1 && energy > G.ghostThreshold;
+    const camWorld = camera.getWorldMatrix();
+    for (const g of ghosts) {
+      g.mesh.isVisible = show;
+      if (!show) continue;
+      // Ghost position in screen space: glint mirrored through the centre by g.cfg.at.
+      const gx = nx * (1 - g.cfg.at);
+      const gy = ny * (1 - g.cfg.at);
+      dir.set(gx * th * aspect, gy * th, 1);
+      Vector3.TransformNormalToRef(dir, camWorld, dir);
+      dir.normalize();
+      const D = 1.5;
+      g.mesh.position.copyFrom(camera.globalPosition).addInPlace(dir.scaleInPlace(D));
+      g.mesh.scaling.setAll(screenSize(g.cfg.size, D));
+      g.mat.setFloat("energy", g.cfg.strength * Math.min(energy, 1.5) * G.intensity);
+      g.mat.setFloat("rotation", G.rotation);
+    }
   };
 
   return {
     get robot() {
-      return robotStrength;
+      return robotEnergy;
     },
     get floor() {
-      return floorStrength;
+      return floorEnergy;
     },
     update() {
       for (const node of chain) node.computeWorldMatrix(true);
@@ -211,10 +284,13 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
         // How far the needed normal lies outside the face's curvature cone -> highlight brightness.
         const off = Math.max(0, Math.acos(Math.min(1, hn)) - f.spread);
         const fresnel = Math.pow(1 - Math.max(0, Vector3.Dot(V, H)), 5);
-        const brightness = ggxFalloff(off, G.robotRoughness) * f.gloss * Math.min(1, nl * 3) * (0.85 + 0.6 * fresnel);
-        const k = knee(brightness) * Math.min(1, brightness);
-        if (k > top) {
-          top = k;
+        // Faces seen edge-on show a foreshortened, smaller highlight.
+        const facing = smooth(0.05, 0.45, Vector3.Dot(n, V));
+        const light = f.gloss * Math.min(1, nl * 3) * (0.85 + 0.6 * fresnel) * facing;
+        // Sharp lobe drives the full-blast tier; a wider lobe gives the small glare off-angle.
+        const e = energyOf(ggxFalloff(off, G.robotRoughness) * light, ggxFalloff(off, G.softRoughness) * light) * distanceFade(Vector3.Distance(camPos, c));
+        if (e > top) {
+          top = e;
           // Mirror point: where the face's normal equals H (spherical-cap approximation).
           H.subtractToRef(n.scale(hn), tangent);
           tangent.scaleInPlace(f.halfSize / Math.sin(f.spread));
@@ -223,11 +299,11 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
           best.copyFrom(c).addInPlace(tangent);
         }
       }
-      robotStrength = top;
-      place(robotSprite, best, top, G.robotScreenSize, 0);
+      robotEnergy = top;
+      placeStar(robotStar, best, top, G.robotScreenSize, 0);
 
       // ---- Floor: the sun's mirror image on the lacquered tiles ----
-      floorStrength = 0;
+      floorEnergy = 0;
       if (L.y > 0.01 && camPos.y > 0.05) {
         // Mirror image of the sun seen from the camera: direction (Lx, -Ly, Lz) hits y = 0.
         const t = camPos.y / L.y;
@@ -256,12 +332,17 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
         const miss = Math.hypot(bx - lx * u, by - ly * u, bz - lz * u);
         const visible = u > 0 && u < 1 ? smooth(0.35, 0.55, miss) : 1;
         const fog = Math.exp(-Math.pow(lighting.fogDensity * t, 2));
+        // Grazing views reflect more of the sun (Fresnel), so the glare grows toward the horizon.
         const grazing = 1 - camPos.y / Math.hypot(lx, ly, lz);
         const fresnel = 0.04 + 0.96 * Math.pow(grazing, 5);
-        const brightness = (onLine ? 0 : 1) * shade * (0.55 + 0.45 * Math.min(1, fresnel * 4)) * fog;
-        floorStrength = knee(brightness) * brightness * visible * G.floorIntensity;
+        const brightness = (onLine ? 0 : 1) * shade * (0.5 + 0.8 * Math.min(1, fresnel * 3)) * fog;
+        floorEnergy = energyOf(brightness, brightness) * visible * distanceFade(t) * G.floorIntensity;
       }
-      place(floorSprite, pt, floorStrength, G.floorScreenSize, 0.25);
+      placeStar(floorStar, pt, floorEnergy, G.floorScreenSize, 0.25);
+
+      // ---- Lens ghosts from whichever glint is strongest ----
+      if (robotEnergy >= floorEnergy) placeGhosts(best, robotEnergy);
+      else placeGhosts(pt, floorEnergy);
     },
   };
 }
