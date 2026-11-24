@@ -46,6 +46,8 @@ export const jumping = {
   jumpBuffer: 0.14,
   /** Horizontal speed kept when jumping (1 = all). */
   jumpMomentumKeep: 1,
+  /** Brace before take-off: a jump pressed on the ground crouches this long, then launches. s (0 = instant) */
+  jumpSquat: 0.06,
 } as const;
 
 export const camera = {
@@ -110,6 +112,15 @@ export const animation = {
   /** Landing squash: hip drop per m/s of impact speed, clamped. m */
   landingDropPerSpeed: 0.022,
   maxLandingDrop: 0.2,
+  /** Jump brace: how far the hips dip, how much the trunk leans and the arms swing back. m / rad */
+  jumpSquatDepth: 0.05,
+  jumpSquatLean: 0.14,
+  jumpSquatArms: 0.55,
+  /** Landing crouch: depth per m/s of impact speed, clamped; total duration. m / s */
+  landCrouchPerSpeed: 0.008,
+  landCrouchMin: 0.02,
+  landCrouchMax: 0.085,
+  landCrouchTime: 0.38,
   /** Seconds standing still before the robot looks at the camera. */
   idleLookAtCameraDelay: 2.8,
   /** Average seconds between blinks. */

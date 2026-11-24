@@ -42,6 +42,8 @@ export class CharacterController {
   private coyote = 0;
   private jumpBuffer = 0;
   private jumping = false;
+  /** Remaining brace time before take-off (s); > 0 while crouching to jump. */
+  private squat = 0;
 
   private readonly world: World;
   move: MovementParams;
@@ -60,6 +62,11 @@ export class CharacterController {
   /** Normalised 0 (walk) .. 1 (full run) for animation blending. */
   get runBlend(): number {
     return clamp((this.speed - this.move.walkSpeed) / (this.move.runSpeed - this.move.walkSpeed), 0, 1);
+  }
+
+  /** 0..1 progress through the pre-jump brace (0 when not bracing), for animation. */
+  get squatProgress(): number {
+    return this.squat > 0 && this.jump.jumpSquat > 0 ? Math.max(1e-3, 1 - this.squat / this.jump.jumpSquat) : 0;
   }
 
   get jumpVelocity(): number {
@@ -136,7 +143,19 @@ export class CharacterController {
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     this.coyote = this.grounded ? j.coyoteTime : Math.max(0, this.coyote - dt);
 
-    if (this.jumpBuffer > 0 && this.coyote > 0) {
+    // A jump pressed on the ground braces first (squat), then launches. Coyote jumps (already
+    // off the ground) launch at once: there is nothing to push against.
+    let launch = false;
+    if (this.squat > 0) {
+      this.squat -= dt;
+      if (this.squat <= 0) launch = true;
+    } else if (this.jumpBuffer > 0 && this.coyote > 0) {
+      this.jumpBuffer = 0;
+      if (this.grounded && j.jumpSquat > 0) this.squat = j.jumpSquat;
+      else launch = true;
+    }
+    if (launch) {
+      this.squat = 0;
       this.vy = this.jumpVelocity;
       this.vx *= j.jumpMomentumKeep;
       this.vz *= j.jumpMomentumKeep;

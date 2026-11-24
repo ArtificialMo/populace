@@ -241,6 +241,7 @@ export class Game {
       vy: c.vy,
       jumped: this.jumpedAccum,
       landed: this.landedAccum,
+      squat: c.squatProgress,
       cameraYawRelative: Math.atan2(Math.sin(this.camera.yaw + Math.PI - root.rotation.y), Math.cos(this.camera.yaw + Math.PI - root.rotation.y)),
     });
 

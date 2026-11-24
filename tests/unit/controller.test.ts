@@ -75,15 +75,38 @@ describe("CharacterController", () => {
   it("reports landing impact and jump events", () => {
     const c = new CharacterController(flatWorld);
     const f = { ...emptyInput(), jumpPressed: true, jumpHeld: true };
-    c.step(f, 0, DT);
-    expect(c.events.jumped).toBe(true);
-    f.jumpPressed = false;
+    let jumped = false;
+    for (let i = 0; i < 30 && !jumped; i++) {
+      c.step(f, 0, DT);
+      f.jumpPressed = false;
+      jumped = c.events.jumped;
+    }
+    expect(jumped).toBe(true);
     let landed = 0;
     for (let i = 0; i < 240 && !landed; i++) {
       c.step(f, 0, DT);
       landed = c.events.landed;
     }
     expect(landed).toBeGreaterThan(3);
+  });
+
+  it("braces briefly on the ground before taking off", () => {
+    const c = new CharacterController(flatWorld);
+    const f = { ...emptyInput(), jumpPressed: true, jumpHeld: true };
+    c.step(f, 0, DT);
+    f.jumpPressed = false;
+    expect(c.events.jumped).toBe(false);
+    expect(c.grounded).toBe(true);
+    expect(c.squatProgress).toBeGreaterThan(0);
+    let t = DT;
+    while (!c.events.jumped && t < 1) {
+      c.step(f, 0, DT);
+      t += DT;
+    }
+    expect(c.events.jumped).toBe(true);
+    expect(t).toBeGreaterThanOrEqual(jumping.jumpSquat);
+    expect(t).toBeLessThanOrEqual(jumping.jumpSquat + 2 * DT + 1e-9);
+    expect(c.squatProgress).toBe(0);
   });
 
   it("buffers a jump pressed shortly before landing", () => {

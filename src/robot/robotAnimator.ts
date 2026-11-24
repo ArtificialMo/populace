@@ -36,6 +36,8 @@ export interface AnimInput {
   landed: number;
   /** Yaw from the robot's facing to the camera (radians) — for idle "look at you". */
   cameraYawRelative: number;
+  /** 0..1 progress through the pre-jump brace (0 when not bracing). */
+  squat?: number;
 }
 
 type Expression = "neutral" | "squint" | "wide" | "squeeze";
@@ -73,6 +75,10 @@ export class RobotAnimator {
   private readonly poseB = emptyPose();
   private readonly pose = emptyPose();
   private readonly footTmp = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0 };
+  /** Pre-jump brace (springs to the crouch and snaps back on take-off) and landing crouch. */
+  private readonly brace = new Spring(0, 9, 1);
+  private landT = -1;
+  private landDepth = 0;
 
   private readonly rig: RobotRig;
   constructor(rig: RobotRig) {
@@ -119,7 +125,9 @@ export class RobotAnimator {
     }
     if (s.landed > 0.5) {
       const k = clamp01(s.landed / 14);
-      this.hipDrop.impulse(-s.landed * A.landingDropPerSpeed * 12);
+      // Landing crouch: compress quickly (depth from impact speed), hold, recover.
+      this.landT = 0;
+      this.landDepth = clamp(s.landed * A.landCrouchPerSpeed, A.landCrouchMin, A.landCrouchMax);
       this.stretch.impulse(-1.4 - 2.5 * k);
       this.headPitch.impulse(1.5 + 4 * k);
       this.antPitch.impulse(-6 - 10 * k);
@@ -169,8 +177,19 @@ export class RobotAnimator {
     if (wHuman > 0.001) mix(humanPose(this.phase, run, this.amp, stride, this.poseB), wHuman);
     if (pose === null) pose = this.paramPose(g, p, run, duty, sweep, lift, crouchNow, dt);
 
+    // ---- Jump brace and landing crouch ----
+    const braceAmt = clamp01(this.brace.update(s.squat !== undefined && s.squat > 0 ? 1 : 0, dt));
+    let landAmt = 0;
+    if (this.landT >= 0) {
+      this.landT += dt;
+      landAmt = smoothstep(0, 0.05, this.landT) * (1 - smoothstep(0.09, A.landCrouchTime, this.landT));
+      if (this.landT > A.landCrouchTime) this.landT = -1;
+    }
+    const crouchDrop = -Math.min(A.maxLandingDrop, braceAmt * A.jumpSquatDepth + landAmt * this.landDepth);
+    const crouchLean = braceAmt * A.jumpSquatLean + landAmt * (this.landDepth / A.landCrouchMax) * 0.18;
+
     // ---- Pelvis ----
-    const hipDrop = clamp(this.hipDrop.update(0, dt), -A.maxLandingDrop, 0.08);
+    const hipDrop = clamp(this.hipDrop.update(0, dt), -A.maxLandingDrop, 0.08) + crouchDrop;
     const pelvisY = RIG.pelvisHeight + pose.pelvisY + hipDrop - idleW * 0.006 * (1 + breathe) + airW * 0.02;
     const bob = pose.bob;
     r.pelvis.position.y = pelvisY;
@@ -180,7 +199,7 @@ export class RobotAnimator {
 
     // ---- Spine ----
     const st = this.stretch.update(0, dt);
-    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch, pose.spineYaw, pose.spineRoll + bank * 0.25);
+    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean, pose.spineYaw, pose.spineRoll + bank * 0.25);
     const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
     const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
     r.spine.scaling.set(sxz, sy, sxz);
@@ -210,7 +229,9 @@ export class RobotAnimator {
       const idleSway = idleW * (noise1(t * 0.5, sideSign + 5) * 0.05 + breathe * 0.02);
       // In the air: arms up and out, flailing a little on the way down.
       const flail = s.vy < 0 ? Math.sin(t * 22 + sideSign) * 0.12 : 0;
-      arm.shoulder.rotation.x = lerp(a.pitch + lean * 0.3 + idleSway, -0.7 + flail, airW);
+      // Brace: arms swing back ready to throw up; landing: arms dip forward a little.
+      const crouchArms = braceAmt * A.jumpSquatArms - landAmt * 0.25;
+      arm.shoulder.rotation.x = lerp(a.pitch + lean * 0.3 + idleSway + crouchArms, -0.7 + flail, airW);
       arm.shoulder.rotation.z = lerp(a.spread + sideSign * idleW * 0.03, sideSign * (1.05 + flail), airW);
       arm.shoulder.rotation.y = lerp(a.cross, 0, airW);
       arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * wParam, -0.55, airW);
@@ -229,7 +250,7 @@ export class RobotAnimator {
     // Gait cancellation is applied directly (springs at ~2 Hz would lag a ~3 Hz gait and
     // make the head wobble); the springs only smooth deliberate looks.
     const hy = this.headYaw.update(lookYaw, dt) - (r.pelvis.rotation.y + r.spine.rotation.y) * 0.95;
-    const hp = this.headPitch.update(-lean * 0.55 + idleW * (noise1(t * 0.27, 4) * 0.06 - 0.02) - airW * 0.08, dt);
+    const hp = this.headPitch.update(-crouchLean * 0.6 - lean * 0.55 + idleW * (noise1(t * 0.27, 4) * 0.06 - 0.02) - airW * 0.08, dt);
     // Keep the head level: cancel part of the trunk's roll (pelvis list + trunk tilt).
     const hr = this.headRoll.update(-bank * 0.6 + idleW * noise1(t * 0.19, 3) * 0.06, dt) - (r.pelvis.rotation.z + r.spine.rotation.z) * pose.headLevel;
     r.neck.rotation.set(hp * 0.5, hy * 0.4, hr * 0.4);
