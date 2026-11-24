@@ -13,7 +13,7 @@
  *   site/_headers, 404.html, robots.txt
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { brand } from "../../src/config/brand.ts";
 import { buildManifest, listReleases, pad, readCurrentRelease, ROOT, type VersionsManifest } from "../lib/releases.ts";
@@ -28,7 +28,7 @@ const { values } = parseArgs({
 });
 const dist = resolve(values.dist!);
 const out = resolve(values.out!);
-if (!out.startsWith(ROOT + "/") || out === ROOT) throw new Error(`refusing to write outside the repo: ${out}`);
+if (!out.startsWith(ROOT + sep) || out === ROOT) throw new Error(`refusing to write outside the repo: ${out}`);
 if (!existsSync(join(dist, "index.html"))) throw new Error(`no build found at ${dist} — run npm run build first`);
 
 const current = readCurrentRelease();
