@@ -7,12 +7,12 @@
   "minLikesForFeature": 2,
   "dryRun": true,
   "x": {
-    "account": "playeverybot",
+    "account": "playpopulace",
     "maxRepliesToFetch": 3000,
     "minAccountAgeDays": 7
   },
   "site": {
-    "pagesProject": "everybot",
+    "pagesProject": "populace",
     "productionBranch": "main",
     "previewBranch": "release-candidate"
   },
