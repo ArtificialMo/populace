@@ -129,7 +129,8 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     d.age = 0;
     d.life = G.dust.life * (0.7 + rand() * 0.6);
     d.size = size;
-    d.grow = size * (0.8 + rand() * 0.8);
+    // Smoke billows: puffs grow 3-4x so neighbours overlap and merge into one body.
+    d.grow = size * (2.4 + rand() * 1.4);
     d.seed = [rand(), rand(), rand()];
   };
 
@@ -161,15 +162,15 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         const n = 2 + Math.round(rand() * 2 * run);
         for (let k = 0; k < n; k++) {
           const a = back + (rand() - 0.5) * 0.9;
-          const sp = (0.35 + rand() * 0.6) * run;
-          puff(fp.x, fp.z, Math.cos(a) * sp, Math.sin(a) * sp, 0.12 + rand() * 0.25, 0.05 + rand() * 0.04 * run);
+          const sp = (0.2 + rand() * 0.35) * run;
+          puff(fp.x, fp.z, Math.cos(a) * sp, Math.sin(a) * sp, 0.08 + rand() * 0.15, 0.09 + rand() * 0.05 * run);
         }
       } else if (weight > 0.75) puff(fp.x, fp.z, (rand() - 0.5) * 0.2, (rand() - 0.5) * 0.2, 0.15, 0.08);
     },
     land(impact) {
       const k = Math.min(1, impact / 10);
       // Every landing disperses differently: count, spread, speed, a lopsided bias, per-puff jitter.
-      const n = Math.round((5 + 10 * k) * (0.7 + rand() * 0.6));
+      const n = Math.round((6 + 6 * k) * (0.75 + rand() * 0.5));
       const spread = 0.7 + rand() * 0.6;
       const biasA = rand() * Math.PI * 2;
       const bias = rand() * 0.6;
@@ -177,9 +178,9 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       for (let i = 0; i < n; i++) {
         const a = phase + (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.9;
         const lop = 1 + bias * Math.cos(a - biasA);
-        const sp = (0.5 + 1.4 * k) * spread * lop * (0.55 + rand() * 0.6);
+        const sp = (0.3 + 0.8 * k) * spread * lop * (0.55 + rand() * 0.6);
         const r0 = 0.08 + rand() * 0.08;
-        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.15 + rand() * 0.4, (0.09 + 0.07 * k) * (0.7 + rand() * 0.6));
+        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.1 + rand() * 0.25, (0.17 + 0.1 * k) * (0.75 + rand() * 0.5));
       }
     },
     update(dt) {
@@ -238,12 +239,13 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         const s = d.size + d.grow * Math.sqrt(u);
         // Puff radius s/2: keep the whole sphere above the floor so the floor never cuts it.
         if (d.p.y < s * 0.5 + 0.005) d.p.y = s * 0.5 + 0.005;
-        const fade = (1 - u) * (1 - u) * Math.min(1, u * 8);
+        // No opacity fade: the shader condenses and erodes the smoke with age.
+        const fade = 1;
         // Matrix = centre + uniform scale (radius); colour = seed + opacity.
         Matrix.ScalingToRef(s * 0.5, s * 0.5, s * 0.5, tmpM);
         tmpM.setTranslationFromFloats(d.p.x, d.p.y, d.p.z);
         tmpM.copyToArray(dustMatrices, i * 16);
-        dustColors.set([d.seed[0], d.seed[1], d.seed[2], G.dust.opacity * fade], i * 4);
+        dustColors.set([d.seed[0], d.seed[1], u, G.dust.opacity * fade], i * 4);
         // Shadow: where the sun ray through the puff hits the floor; softer and wider when higher.
         const sx = d.p.x - (sun.x * d.p.y) / sun.y;
         const sz = d.p.z - (sun.z * d.p.y) / sun.y;
@@ -251,7 +253,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         Matrix.ScalingToRef(ss, 1, ss, tmpM);
         tmpM.setTranslationFromFloats(sx, 0.003, sz);
         tmpM.copyToArray(shadowMatrices, i * 16);
-        shadowColors.set([0, 0, 0, G.dust.shadow * fade / (1 + d.p.y * 3)], i * 4);
+        shadowColors.set([0, 0, 0, (G.dust.shadow * fade * Math.pow(1 - u, 1.5)) / (1 + d.p.y * 3)], i * 4);
       }
       dustMesh.thinInstanceBufferUpdated("matrix");
       dustMesh.thinInstanceBufferUpdated("color");
