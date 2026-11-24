@@ -1,11 +1,13 @@
 {
-  "$schema": "../scripts/lib/release.schema.json",
   "version": 1,
   "title": "The Beginning",
   "summary": "A little robot in an endless world.",
   "status": "draft",
   "publishedAt": null,
-  "tweet": { "id": null, "url": null },
+  "tweet": {
+    "id": null,
+    "url": null
+  },
   "votingWindow": null,
   "changes": [
     "A little robot boy in an endless world",
@@ -16,6 +18,9 @@
   "fixes": [],
   "winners": [],
   "credits": [],
-  "stats": { "commentsConsidered": 0, "totalLikes": 0 },
+  "stats": {
+    "commentsConsidered": 0,
+    "totalLikes": 0
+  },
   "commit": null
 }

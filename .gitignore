@@ -12,3 +12,4 @@ bench/results/
 !.env.example
 .wrangler/
 .DS_Store
+.release-summary.md
