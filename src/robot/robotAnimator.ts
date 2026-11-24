@@ -87,6 +87,9 @@ export class RobotAnimator {
   private waved = false;
   private lookAroundSide = 1;
   private sitW = 0;
+  /** Turn overshoot: body (chest/arms) and head lag springs, the head looser than the chest. */
+  private readonly turnBody = new Spring(0, 1.6, 0.32);
+  private readonly turnHead = new Spring(0, 1.3, 0.28);
   /** Dizzy easter egg: seconds since it started (-1 = not dizzy). */
   private dizzyT = -1;
 
@@ -94,6 +97,7 @@ export class RobotAnimator {
   dizzy(): void {
     if (this.dizzyT < 0) {
       this.dizzyT = 0;
+      this.onAct?.("dizzy");
       this.eyeScale.impulse(3);
       this.antRoll.impulse(6);
     }
@@ -108,6 +112,9 @@ export class RobotAnimator {
 
   /** Called on each heel strike: leg index (0 = right) and step weight 0..1 (footprints, dust, sound). */
   onStep: ((leg: number, weight: number) => void) | null = null;
+  /** Called on personality moments (sound chirps). */
+  onAct: ((kind: "wave" | "dizzy" | "doze" | "wake") => void) | null = null;
+  private dozing = false;
   /** True while sitting (for the effects/sound layers). */
   get isSitting(): boolean {
     return this.sitW > 0.5;
@@ -176,6 +183,14 @@ export class RobotAnimator {
     const accel = clamp(s.forwardAccel * A.accelLean, -A.maxAccelLean, A.maxAccelLean);
     const lean = this.lean.update(run * A.runLean + accel * (s.grounded ? 1 : 0.3) + airW * 0.06, dt);
     const bankTarget = clamp(-s.yawRate * speed * A.turnBank, -A.maxTurnBank, A.maxTurnBank);
+    // ---- Turn overshoot: parts trail a fast turn, then swing past and settle ----
+    this.turnBody.frequency = A.turnLagFrequency;
+    this.turnBody.damping = A.turnLagDamping;
+    this.turnHead.frequency = A.turnLagFrequency * 0.8;
+    this.turnHead.damping = A.turnLagDamping * 0.85;
+    const lagTarget = clamp(-s.yawRate * A.turnLag, -A.turnLagMax, A.turnLagMax);
+    const turnLag = this.turnBody.update(lagTarget, dt);
+    const turnLagHead = this.turnHead.update(lagTarget * 1.3, dt);
     const bank = this.bank.update(s.grounded ? bankTarget : bankTarget * 0.4, dt);
 
     // ---- Idle ----
@@ -210,6 +225,7 @@ export class RobotAnimator {
     if (!still) {
       // Woken up (or never idle): a startled wide-eyed hop if he was sitting.
       if (this.sitW > 0.3) {
+        this.onAct?.("wake");
         this.eyeScale.impulse(4);
         this.stretch.impulse(1.4);
         this.antPitch.impulse(-4);
@@ -223,6 +239,8 @@ export class RobotAnimator {
     this.sitW = damp(this.sitW, sitting ? 1 : 0, sitting ? 2.2 : 9, dt);
     const sitW = smoothstep(0, 1, this.sitW);
     const dozeW = smoothstep(A.idleSitAfter + A.idleDozeAfter, A.idleSitAfter + A.idleDozeAfter + 2.5, this.idleTime) * (still ? 1 : 0);
+    if (dozeW > 0.5 && !this.dozing) this.onAct?.("doze");
+    this.dozing = dozeW > 0.5;
     if (still && !sitting && !this.idleAct && this.idleTime > this.nextIdleAct) {
       const r = this.rand();
       this.idleAct = !this.waved ? "wave" : r < 0.4 ? "look" : r < 0.75 ? "tap" : "wave";
@@ -230,6 +248,7 @@ export class RobotAnimator {
       this.idleActT = 0;
       this.idleActDur = this.idleAct === "wave" ? 1.8 : this.idleAct === "look" ? 2.6 : 1.6;
       this.lookAroundSide = this.rand() < 0.5 ? -1 : 1;
+      if (this.idleAct === "wave") this.onAct?.("wave");
     }
     let waveW = 0;
     let lookW = 0;
@@ -308,7 +327,7 @@ export class RobotAnimator {
 
     // ---- Spine ----
     const st = this.stretch.update(0, dt);
-    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean + dizzySway * 0.1 * Math.cos(dT * 3.1) + sitW * -0.06 + dozeW * (0.26 + breathe * 0.02), pose.spineYaw, pose.spineRoll + bank * 0.25 + stumbleR + dizzySway * 0.14 * Math.sin(dT * 3.1));
+    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean + dizzySway * 0.1 * Math.cos(dT * 3.1) + sitW * -0.06 + dozeW * (0.26 + breathe * 0.02), pose.spineYaw + turnLag * 0.8, pose.spineRoll + bank * 0.25 + stumbleR + dizzySway * 0.14 * Math.sin(dT * 3.1));
     r.pelvis.rotation.z += stumbleR * 0.4;
     const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
     const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
@@ -361,7 +380,9 @@ export class RobotAnimator {
       const balance = Math.max(0, -stumbleR * sideSign) * 1.6;
       arm.shoulder.rotation.x = lerp(a.pitch + lean * 0.3 + idleSway + crouchArms, -0.7 + flail, airW);
       arm.shoulder.rotation.z = lerp(a.spread + sideSign * (idleW * 0.03 + Math.abs(fling) * 0.35 + balance), sideSign * (1.05 + flail), airW);
-      arm.shoulder.rotation.y = lerp(a.cross, 0, airW);
+      // Arms swing out on the trailing side of a fast turn, then follow through.
+      arm.shoulder.rotation.y = lerp(a.cross, 0, airW) + turnLag * 0.9;
+      arm.shoulder.rotation.z += Math.max(0, turnLag * sideSign) * 0.6;
       arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * wParam - Math.abs(fling) * 0.5, -0.55, airW);
       arm.hand.rotation.x = -0.15;
       // Dizzy: arms drift out for balance, wobbling.
@@ -405,8 +426,8 @@ export class RobotAnimator {
     const dzPitch = dizzySway * 0.16 * Math.cos(dT * 5.2);
     const dzRoll = dizzySway * 0.22 * Math.sin(dT * 5.2);
     const dzYaw = dizzySway * 0.18 * Math.sin(dT * 2.6);
-    r.neck.rotation.set(hp * 0.5 + dzPitch * 0.5, hy * 0.4 + dzYaw * 0.5, hr * 0.4 + dzRoll * 0.5);
-    r.head.rotation.set(hp * 0.5 + dzPitch * 0.5, hy * 0.6 + dzYaw * 0.5, hr * 0.6 + dzRoll * 0.5);
+    r.neck.rotation.set(hp * 0.5 + dzPitch * 0.5, hy * 0.4 + dzYaw * 0.5 + (turnLagHead - turnLag) * 0.5, hr * 0.4 + dzRoll * 0.5);
+    r.head.rotation.set(hp * 0.5 + dzPitch * 0.5, hy * 0.6 + dzYaw * 0.5 + (turnLagHead - turnLag) * 0.5, hr * 0.6 + dzRoll * 0.5);
     // Head stabilisation: cancel part of the body bob so the head glides (1 = steady).
     r.head.position.y = RIG.headCenter - bob * pose.headStabilize * 0.85;
 
@@ -430,7 +451,7 @@ export class RobotAnimator {
     }
     const ap = clamp(this.antPitch.update(lean * 1.3 - s.vy * 0.03 + bob * 7 + dozeW * 0.85, dt), -1.1, 1.1);
     if (dizzyW > 0) this.antRoll.impulse(Math.sin(dT * 7) * 0.6 * dizzyW);
-    const ar = clamp(this.antRoll.update(-bank * 1.8 + (r.pelvis.rotation.z + r.spine.rotation.z) * 2.5, dt), -1, 1);
+    const ar = clamp(this.antRoll.update(-turnLag * 1.6 - bank * 1.8 + (r.pelvis.rotation.z + r.spine.rotation.z) * 2.5, dt), -1, 1);
     const tp = clamp(this.antTipPitch.update(ap, dt), -1.4, 1.4);
     const tr = clamp(this.antTipRoll.update(ar, dt), -1.3, 1.3);
     // Coil: squash on landing, stretch on take-off; also leans a little with the base.

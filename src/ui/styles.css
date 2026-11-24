@@ -237,3 +237,15 @@ html, body {
 .pause__resume:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .pause__tip { margin: 0; font-size: 12px; color: var(--ink-soft); }
 .has-touch .pause__tip--desktop { display: none; }
+
+/* ---- Sound toggle (in the top-left pill) ---- */
+.mute-btn {
+  display: inline-flex; flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0;
+  background: transparent; color: var(--ink); cursor: pointer; align-items: center; justify-content: center;
+}
+.mute-btn:hover { background: rgba(255, 255, 255, 0.55); }
+.mute-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mute-btn .mute-btn__x { display: none; }
+.mute-btn[aria-pressed="true"] { color: var(--ink-soft); }
+.mute-btn[aria-pressed="true"] .mute-btn__waves { display: none; }
+.mute-btn[aria-pressed="true"] .mute-btn__x { display: inline; }

@@ -25,8 +25,8 @@ export const movement = {
   /** Air control as a fraction of ground acceleration (0 = none, 1 = full). */
   airControl: 0.55,
   /** Max facing turn rate when standing still / walking / running. rad/s */
-  turnRateSlow: 14,
-  turnRateFast: 9,
+  turnRateSlow: 7,
+  turnRateFast: 4.5,
 } as const;
 
 export const jumping = {
@@ -141,6 +141,15 @@ export const animation = {
   dizzyCooldown: 6,
   /** Purely visual stagger back (the character's real position never changes). m */
   dizzyStepBack: 0.11,
+  /**
+   * Turn overshoot: on fast turns the chest, head, arms and antenna lag behind (radians per
+   * rad/s of turn rate, clamped), then swing past and settle when the turn stops.
+   */
+  turnLag: 0.11,
+  turnLagMax: 0.5,
+  /** Spring for the lag: frequency (Hz) and damping (lower = more overshoot). */
+  turnLagFrequency: 1.6,
+  turnLagDamping: 0.32,
   /** Seconds standing still before the robot looks at the camera. */
   idleLookAtCameraDelay: 2.8,
   /** Average seconds between blinks. */

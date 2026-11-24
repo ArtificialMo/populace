@@ -1,5 +1,5 @@
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -51,10 +51,11 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     printTex.hasAlpha = true;
     printTex.update(false);
   }
-  const printMat = new StandardMaterial("footprintMat", scene);
-  printMat.disableLighting = true;
-  printMat.emissiveColor = new Color3(1, 1, 1);
-  printMat.diffuseTexture = printTex;
+  // Unlit PBR (its shaders are already loaded; StandardMaterial would add ~20 KB of shaders).
+  const printMat = new PBRMaterial("footprintMat", scene);
+  printMat.unlit = true;
+  printMat.albedoColor = new Color3(1, 1, 1);
+  printMat.albedoTexture = printTex;
   printMat.opacityTexture = printTex;
   printMat.disableDepthWrite = true;
   printMat.zOffset = -2;
@@ -87,10 +88,10 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     dustTex.hasAlpha = true;
     dustTex.update(false);
   }
-  const dustMat = new StandardMaterial("dustMat", scene);
-  dustMat.disableLighting = true;
-  dustMat.emissiveColor = new Color3(1, 1, 1);
-  dustMat.diffuseTexture = dustTex;
+  const dustMat = new PBRMaterial("dustMat", scene);
+  dustMat.unlit = true;
+  dustMat.albedoColor = new Color3(1, 1, 1);
+  dustMat.albedoTexture = dustTex;
   dustMat.opacityTexture = dustTex;
   dustMat.disableDepthWrite = true;
   const dustMesh = CreatePlane("dust", { size: 1 }, scene);

@@ -257,8 +257,8 @@ export const motionBlur = {
  */
 export const groundFx = {
   enabled: { low: false, medium: true, high: true },
-  footprints: { max: 48, life: 7, opacity: 0.16, color: [0.92, 0.86, 0.78] },
-  dust: { max: 64, life: 0.9, opacity: 0.32, color: [0.95, 0.88, 0.8] },
+  footprints: { max: 48, life: 7, opacity: 0.3, color: [0.92, 0.86, 0.78] },
+  dust: { max: 64, life: 0.9, opacity: 0.5, color: [0.95, 0.88, 0.8] },
 } as const;
 
 /** WIND (shared by dust and sound): breeze + random gusts (m/s), direction (rad). */

@@ -68,8 +68,13 @@ export function mountHud(): Hud {
   pauseBtn.setAttribute("aria-label", "Pause");
   pauseBtn.title = "Pause (Esc)";
   pauseBtn.append(h("span"), h("span"));
+  // Sound toggle (M).
+  const muteBtn = h("button", "mute-btn");
+  muteBtn.type = "button";
+  muteBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="mute-btn__waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mute-btn__x" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const pill = h("div", "hud__pill");
-  pill.append(pauseBtn, h("span", "divider"), mark);
+  pill.append(pauseBtn, muteBtn, h("span", "divider"), mark);
   bar.append(pill);
   const side = h("div", "hud__side");
   const perf = h("div", "perf");
@@ -93,6 +98,7 @@ export function mountHud(): Hud {
       ["Space", "jump"],
       ["Mouse", "look"],
       ["Esc", "pause"],
+      ["M", "sound"],
     ].map(([k, v]) => {
       const s = h("span", "hint__item");
       s.append(h("kbd", "", k), document.createTextNode(` ${v}`));
@@ -127,6 +133,7 @@ export function mountHud(): Hud {
     paused = on;
     lastPauseChange = performance.now();
     gameRef.paused = on;
+    gameRef.sound.setPaused(on);
     gameRef.input.enabled = !on && !panel.isOpen;
     pauseScreen.hidden = !on;
     pauseBtn.setAttribute("aria-pressed", String(on));
@@ -137,12 +144,25 @@ export function mountHud(): Hud {
     if (!on) resumeBtn.blur();
   };
   pauseBtn.addEventListener("click", () => setPaused(!paused));
+  const syncMute = () => {
+    const m = gameRef?.sound.muted ?? false;
+    muteBtn.setAttribute("aria-pressed", String(m));
+    muteBtn.setAttribute("aria-label", m ? "Unmute" : "Mute");
+    muteBtn.title = m ? "Unmute (M)" : "Mute (M)";
+  };
+  const toggleMute = () => {
+    if (!gameRef) return;
+    gameRef.sound.muted = !gameRef.sound.muted;
+    syncMute();
+  };
+  muteBtn.addEventListener("click", toggleMute);
   resumeBtn.addEventListener("click", () => setPaused(false));
   pauseScreen.addEventListener("pointerdown", (e) => {
     if (e.target === pauseScreen) setPaused(false);
   });
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyT" && !e.repeat && !(e.target instanceof HTMLInputElement)) panel.toggle();
+    if (e.code === "KeyM" && !e.repeat && !(e.target instanceof HTMLInputElement)) toggleMute();
     if (e.code === "Escape" && !e.repeat) {
       if (panel.isOpen) panel.close();
       // A pointer-lock release already paused on this very press: don't flip it back.
@@ -171,6 +191,7 @@ export function mountHud(): Hud {
       });
       startPerfOverlay(game, perf);
       gameRef = game;
+      syncMute();
       panel.onToggle = (open) => {
         game.input.enabled = !open && !paused;
         if (open && document.pointerLockElement) {

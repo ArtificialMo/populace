@@ -22,6 +22,7 @@ import { addRimLine } from "../render/rimLight.ts";
 import { addRobotShading } from "../render/robotShading.ts";
 import { createGlints, type Glints } from "../render/glint.ts";
 import { createGroundFx, type GroundFx } from "../render/groundFx.ts";
+import { createSound, type Sound } from "../audio/sound.ts";
 import { groundFx as groundFxConfig } from "../config/graphics.ts";
 import { glint as glintConfig } from "../config/graphics.ts";
 import { sunDirection } from "../render/environment.ts";
@@ -83,6 +84,9 @@ export class Game {
   glint: Glints | null = null;
   /** Footprints, dust and leaves (see render/groundFx.ts). */
   groundFx: GroundFx | null = null;
+  /** Procedural sound (see audio/sound.ts). */
+  readonly sound: Sound = createSound();
+  private wasBracing = false;
   private cpuMs = 0;
   private landedAccum = 0;
   private jumpedAccum = false;
@@ -130,8 +134,12 @@ export class Game {
     if (groundFxConfig.enabled[opts.quality]) {
       const fx = createGroundFx(scene, this.camera.camera, this.robot.root, [this.robot.legs[0].ankle, this.robot.legs[1].ankle], opts.quality);
       this.groundFx = fx;
-      this.animator.onStep = (leg, w) => fx.step(leg, w);
     }
+    this.animator.onStep = (leg, w) => {
+      this.groundFx?.step(leg, w);
+      this.sound.step(w, this.controller.runBlend);
+    };
+    this.animator.onAct = (kind) => this.sound.chirp(kind);
     const rm = this.robot.materials;
     addRobotShading([rm.shell, rm.accent, rm.joint, rm.visor]);
     addRimLine([rm.shell, rm.accent, rm.joint, rm.visor], sunDirection());
@@ -285,6 +293,13 @@ export class Game {
       if (this.landedAccum > 0.5) this.groundFx.land(this.landedAccum);
       this.groundFx.update(dt);
     }
+    if (this.landedAccum > 0.5) this.sound.land(this.landedAccum);
+    if (this.jumpedAccum) this.sound.jump();
+    const bracing = c.squatProgress > 0;
+    if (bracing && !this.wasBracing) this.sound.brace();
+    this.wasBracing = bracing;
+    const w = this.groundFx?.wind;
+    this.sound.ambient(w ? Math.hypot(w.x, w.z) : 1, w ? w.gust : 0);
 
     for (const f of this.onFrame) f(dt);
     this.cpuMs = lerp(this.cpuMs, performance.now() - t0, 0.05);
