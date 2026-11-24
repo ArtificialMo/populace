@@ -99,7 +99,7 @@ jobs:
       - name: Export patch (this job cannot push)
         run: |
           git add -A src public tests releases index.html bench/baseline.json docs/devlog || true
-          git -c user.name="everybot-ai" -c user.email="ai@users.noreply.github.com" commit -m "AI development for #$(printf %03d ${{ needs.gate.outputs.next }})" || true
+          git -c user.name="people-ai" -c user.email="ai@users.noreply.github.com" commit -m "AI development for #$(printf %03d ${{ needs.gate.outputs.next }})" || true
           git format-patch -1 HEAD --stdout > ai.patch
       - uses: actions/upload-artifact@v4
         with: { name: ai-patch, path: ai.patch }
@@ -121,7 +121,7 @@ jobs:
         run: |
           N=$(printf %03d ${{ needs.gate.outputs.next }})
           git switch -c "cycle/$N"
-          git -c user.name="everybot-ai" -c user.email="ai@users.noreply.github.com" am ai.patch
+          git -c user.name="people-ai" -c user.email="ai@users.noreply.github.com" am ai.patch
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       # The guard runs from a TRUSTED worktree of main and inspects the candidate branch.
@@ -183,5 +183,5 @@ jobs:
         run: |
           N=$(printf %03d ${{ needs.gate.outputs.next }})
           git add "releases/$N.json"
-          git -c user.name="everybot-release" -c user.email="release@users.noreply.github.com" commit -m "Release #$N"
+          git -c user.name="people-release" -c user.email="release@users.noreply.github.com" commit -m "Release #$N"
           git push origin HEAD:main

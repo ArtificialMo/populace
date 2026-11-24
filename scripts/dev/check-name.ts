@@ -1,6 +1,6 @@
 /**
  * Name availability check (run on an unrestricted network; the build sandbox blocks these hosts).
- *   node scripts/dev/check-name.ts everybot playeverybot
+ *   node scripts/dev/check-name.ts people playpeoplegame
  * Checks RDAP domain registration for common TLDs and whether NAME.pages.dev is taken.
  * X handles and trademarks need manual checks (links printed).
  */
