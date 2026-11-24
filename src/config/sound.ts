@@ -4,9 +4,12 @@
  */
 export const sound = {
   master: 0.45,
-  steps: 0.26,
+  steps: 0.32,
+  /** Walking footsteps relative to running ones (softer). */
+  walkSteps: 0.55,
   chirps: 0.38,
-  servo: 0.1,
+  /** Jump-brace shuffle. */
+  servo: 0.14,
   /** Natural variation per hit: pitch and length (+/- fraction), loudness (up to -fraction). */
   pitchVariation: 0.1,
   lengthVariation: 0.2,

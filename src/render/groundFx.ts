@@ -7,6 +7,8 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { createDustMaterial } from "./dustVolume.ts";
+import { sunDirection } from "./environment.ts";
 import { groundFx as GFX, wind as WIND, type QualityTier } from "../config/graphics.ts";
 import { rng } from "../core/math.ts";
 
@@ -20,7 +22,7 @@ import { rng } from "../core/math.ts";
 export interface GroundFx {
   /** Debug: live footprints. */
   readonly stats: () => { prints: number };
-  step(leg: number, weight: number): void;
+  step(leg: number, weight: number, run: number): void;
   land(impact: number): void;
   update(dt: number): void;
   /** Current wind (m/s, horizontal) for sound and other effects. */
@@ -75,35 +77,49 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   printMesh.thinInstanceSetBuffer("color", printColors, 4, false);
   let printNext = 0;
 
-  // ---------- Dust ----------
-  const dustTex = new DynamicTexture("dustTex", { width: 64, height: 64 }, scene, true);
+  // ---------- Dust: volumetric puffs (ray-marched, sun-lit) + their soft floor shadows ----------
+  const sun = sunDirection().normalize();
+  const dustMat = createDustMaterial(scene, sun, G.dust.lit, G.dust.shade, G.dust.density);
+  const dustMesh = CreatePlane("dust", { size: 1 }, scene);
+  dustMesh.material = dustMat;
+  // Shadows of the puffs on the floor: soft blobs projected along the sun direction.
+  const shadowTex = new DynamicTexture("dustShadowTex", { width: 64, height: 64 }, scene, true);
   {
-    const ctx = dustTex.getContext() as CanvasRenderingContext2D;
+    const ctx = shadowTex.getContext() as CanvasRenderingContext2D;
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, "rgba(255,255,255,0.9)");
-    g.addColorStop(0.5, "rgba(255,255,255,0.35)");
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.55, "rgba(255,255,255,0.45)");
     g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
-    dustTex.hasAlpha = true;
-    dustTex.update(false);
+    shadowTex.hasAlpha = true;
+    shadowTex.update(false);
   }
-  const dustMat = new PBRMaterial("dustMat", scene);
-  dustMat.unlit = true;
-  dustMat.albedoColor = new Color3(1, 1, 1);
-  dustMat.albedoTexture = dustTex;
-  dustMat.opacityTexture = dustTex;
-  dustMat.disableDepthWrite = true;
-  const dustMesh = CreatePlane("dust", { size: 1 }, scene);
-  dustMesh.material = dustMat;
+  const shadowMat = new PBRMaterial("dustShadowMat", scene);
+  shadowMat.unlit = true;
+  shadowMat.albedoColor = new Color3(1, 1, 1);
+  shadowMat.albedoTexture = shadowTex;
+  shadowMat.opacityTexture = shadowTex;
+  shadowMat.disableDepthWrite = true;
+  shadowMat.zOffset = -1;
+  const shadowMesh = CreatePlane("dustShadows", { size: 1 }, scene);
+  shadowMesh.rotation.x = Math.PI / 2;
+  shadowMesh.bakeCurrentTransformIntoVertices();
+  shadowMesh.material = shadowMat;
+  shadowMesh.isPickable = false;
+  shadowMesh.alwaysSelectAsActiveMesh = true;
   dustMesh.isPickable = false;
   dustMesh.alwaysSelectAsActiveMesh = true;
   const D = G.dust.max;
   const dustMatrices = new Float32Array(16 * D);
   const dustColors = new Float32Array(4 * D);
-  const dust = Array.from({ length: D }, () => ({ p: new Vector3(), v: new Vector3(), age: 1e9, life: 1, size: 0.1, grow: 0.3 }));
+  const dust = Array.from({ length: D }, () => ({ p: new Vector3(), v: new Vector3(), age: 1e9, life: 1, size: 0.1, grow: 0.3, seed: [0, 0, 0] as [number, number, number] }));
   dustMesh.thinInstanceSetBuffer("matrix", dustMatrices, 16, false);
   dustMesh.thinInstanceSetBuffer("color", dustColors, 4, false);
+  const shadowMatrices = new Float32Array(16 * D);
+  const shadowColors = new Float32Array(4 * D);
+  shadowMesh.thinInstanceSetBuffer("matrix", shadowMatrices, 16, false);
+  shadowMesh.thinInstanceSetBuffer("color", shadowColors, 4, false);
   let dustNext = 0;
   const puff = (x: number, z: number, vx: number, vz: number, vy: number, size: number) => {
     const d = dust[dustNext]!;
@@ -113,7 +129,8 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     d.age = 0;
     d.life = G.dust.life * (0.7 + rand() * 0.6);
     d.size = size;
-    d.grow = size * (1.5 + rand());
+    d.grow = size * (0.8 + rand() * 0.8);
+    d.seed = [rand(), rand(), rand()];
   };
 
   // ---------- Wind ----------
@@ -128,7 +145,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   return {
     stats: () => ({ prints: Array.from(printAge).filter((a) => a < G.footprints.life).length }),
     wind,
-    step(leg, weight) {
+    step(leg, weight, run) {
       const foot = feet[leg]!;
       foot.computeWorldMatrix(true);
       const fp = foot.getAbsolutePosition();
@@ -138,15 +155,31 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       printScale[i] = 0.85 + 0.3 * weight;
       Matrix.ComposeToRef(new Vector3(printScale[i]!, 1, printScale[i]!), Quaternion.RotationYawPitchRollToRef(robot.rotation.y, 0, 0, tmpQ), new Vector3(fp.x, 0.002, fp.z), tmpM);
       tmpM.copyToArray(printMatrices, i * 16);
-      if (weight > 0.75) puff(fp.x, fp.z, (rand() - 0.5) * 0.2, (rand() - 0.5) * 0.2, 0.15, 0.08);
+      // Running: a little dust trail kicked backward and up from the pushing-off foot.
+      if (run > G.dust.trailRun) {
+        const back = robot.rotation.y + Math.PI;
+        const n = 2 + Math.round(rand() * 2 * run);
+        for (let k = 0; k < n; k++) {
+          const a = back + (rand() - 0.5) * 0.9;
+          const sp = (0.35 + rand() * 0.6) * run;
+          puff(fp.x, fp.z, Math.cos(a) * sp, Math.sin(a) * sp, 0.12 + rand() * 0.25, 0.05 + rand() * 0.04 * run);
+        }
+      } else if (weight > 0.75) puff(fp.x, fp.z, (rand() - 0.5) * 0.2, (rand() - 0.5) * 0.2, 0.15, 0.08);
     },
     land(impact) {
       const k = Math.min(1, impact / 10);
-      const n = Math.round(6 + 10 * k);
+      // Every landing disperses differently: count, spread, speed, a lopsided bias, per-puff jitter.
+      const n = Math.round((5 + 10 * k) * (0.7 + rand() * 0.6));
+      const spread = 0.7 + rand() * 0.6;
+      const biasA = rand() * Math.PI * 2;
+      const bias = rand() * 0.6;
+      const phase = rand() * Math.PI * 2;
       for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + rand() * 0.3;
-        const sp = 0.6 + 1.4 * k * (0.6 + rand() * 0.4);
-        puff(robot.position.x + Math.cos(a) * 0.12, robot.position.z + Math.sin(a) * 0.12, Math.cos(a) * sp, Math.sin(a) * sp, 0.25 + rand() * 0.3, 0.1 + 0.08 * k);
+        const a = phase + (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.9;
+        const lop = 1 + bias * Math.cos(a - biasA);
+        const sp = (0.5 + 1.4 * k) * spread * lop * (0.55 + rand() * 0.6);
+        const r0 = 0.08 + rand() * 0.08;
+        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.15 + rand() * 0.4, (0.09 + 0.07 * k) * (0.7 + rand() * 0.6));
       }
     },
     update(dt) {
@@ -185,10 +218,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       }
       printMesh.thinInstanceBufferUpdated("color");
 
-      // ---- Dust: drift with wind, rise, grow, fade; billboard toward camera ----
-      const view = camera.getViewMatrix();
-      const inv = view.clone().invert();
-      const camRot = Quaternion.FromRotationMatrix(inv.getRotationMatrix());
+      // ---- Dust: drift with wind, rise, grow, fade (the shader faces it to the camera) ----
       for (let i = 0; i < D; i++) {
         const d = dust[i]!;
         d.age += dt;
@@ -196,7 +226,9 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         if (u >= 1) {
           Matrix.ScalingToRef(0, 0, 0, tmpM);
           tmpM.copyToArray(dustMatrices, i * 16);
+          tmpM.copyToArray(shadowMatrices, i * 16);
           dustColors[i * 4 + 3] = 0;
+          shadowColors[i * 4 + 3] = 0;
           continue;
         }
         d.v.x += (wind.x * 0.6 - d.v.x) * dt * 1.5;
@@ -204,14 +236,27 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         d.v.y *= 1 - Math.min(1, 2 * dt);
         d.p.addInPlace(d.v.scale(dt));
         const s = d.size + d.grow * Math.sqrt(u);
-        tmpV.set(s, s, s);
-        Matrix.ComposeToRef(tmpV, camRot, d.p, tmpM);
+        // Puff radius s/2: keep the whole sphere above the floor so the floor never cuts it.
+        if (d.p.y < s * 0.5 + 0.005) d.p.y = s * 0.5 + 0.005;
+        const fade = (1 - u) * (1 - u) * Math.min(1, u * 8);
+        // Matrix = centre + uniform scale (radius); colour = seed + opacity.
+        Matrix.ScalingToRef(s * 0.5, s * 0.5, s * 0.5, tmpM);
+        tmpM.setTranslationFromFloats(d.p.x, d.p.y, d.p.z);
         tmpM.copyToArray(dustMatrices, i * 16);
-        const c = G.dust.color;
-        dustColors.set([c[0], c[1], c[2], G.dust.opacity * (1 - u) * (1 - u) * Math.min(1, u * 8)], i * 4);
+        dustColors.set([d.seed[0], d.seed[1], d.seed[2], G.dust.opacity * fade], i * 4);
+        // Shadow: where the sun ray through the puff hits the floor; softer and wider when higher.
+        const sx = d.p.x - (sun.x * d.p.y) / sun.y;
+        const sz = d.p.z - (sun.z * d.p.y) / sun.y;
+        const ss = s * (1.1 + d.p.y * 1.5);
+        Matrix.ScalingToRef(ss, 1, ss, tmpM);
+        tmpM.setTranslationFromFloats(sx, 0.003, sz);
+        tmpM.copyToArray(shadowMatrices, i * 16);
+        shadowColors.set([0, 0, 0, G.dust.shadow * fade / (1 + d.p.y * 3)], i * 4);
       }
       dustMesh.thinInstanceBufferUpdated("matrix");
       dustMesh.thinInstanceBufferUpdated("color");
+      shadowMesh.thinInstanceBufferUpdated("matrix");
+      shadowMesh.thinInstanceBufferUpdated("color");
     },
   };
 }

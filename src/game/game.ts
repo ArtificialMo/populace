@@ -136,7 +136,7 @@ export class Game {
       this.groundFx = fx;
     }
     this.animator.onStep = (leg, w) => {
-      this.groundFx?.step(leg, w);
+      this.groundFx?.step(leg, w, this.controller.runBlend);
       this.sound.step(w, this.controller.runBlend);
     };
     this.animator.onAct = (kind) => this.sound.chirp(kind);
@@ -303,16 +303,17 @@ export class Game {
     this.cpuMs = lerp(this.cpuMs, performance.now() - t0, 0.05);
   }
 
-  /** Easter egg: spin the camera round him fast (A.dizzyTurns turns in A.dizzyWindow s) to make him dizzy. */
+  /** Easter egg: swing the camera around him a lot (A.dizzyRotation rad within A.dizzyWindow s) to make him dizzy. */
   private checkDizzy(dt: number): void {
     const y = this.camera.yaw;
-    if (this.lastCamYaw !== null) this.spinYaw += Math.atan2(Math.sin(y - this.lastCamYaw), Math.cos(y - this.lastCamYaw));
+    // Total swing in either direction: back-and-forth shaking counts as much as full spins.
+    if (this.lastCamYaw !== null) this.spinYaw += Math.abs(Math.atan2(Math.sin(y - this.lastCamYaw), Math.cos(y - this.lastCamYaw)));
     this.lastCamYaw = y;
     this.dizzyCooldown = Math.max(0, this.dizzyCooldown - dt);
     this.spinLog.push([this.time, this.spinYaw]);
     while (this.spinLog.length && this.time - this.spinLog[0]![0] > animTuning.dizzyWindow) this.spinLog.shift();
     const oldest = this.spinLog[0]![1];
-    if (this.dizzyCooldown === 0 && Math.abs(this.spinYaw - oldest) >= animTuning.dizzyTurns * Math.PI * 2) {
+    if (this.dizzyCooldown === 0 && this.spinYaw - oldest >= animTuning.dizzyRotation) {
       this.animator.dizzy();
       this.dizzyCooldown = animTuning.dizzyCooldown;
       this.spinLog.length = 0;

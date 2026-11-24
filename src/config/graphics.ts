@@ -258,7 +258,18 @@ export const motionBlur = {
 export const groundFx = {
   enabled: { low: false, medium: true, high: true },
   footprints: { max: 48, life: 7, opacity: 0.3, color: [0.92, 0.86, 0.78] },
-  dust: { max: 64, life: 0.9, opacity: 0.5, color: [0.95, 0.88, 0.8] },
+  dust: {
+    max: 96,
+    life: 1.1,
+    opacity: 0.9,
+    /** Running speed (0..1 run blend) above which steps leave a dust trail. */
+    trailRun: 0.4,
+    /** Volumetric look: sun-lit and self-shadowed colours, density, floor shadow strength. */
+    lit: [1.0, 0.93, 0.84],
+    shade: [0.55, 0.5, 0.48],
+    density: 5.5,
+    shadow: 0.35,
+  },
 } as const;
 
 /** WIND (shared by dust and sound): breeze + random gusts (m/s), direction (rad). */
