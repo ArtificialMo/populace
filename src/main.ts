@@ -21,7 +21,9 @@ async function boot(): Promise<void> {
   const fixed = params.get("scale");
   const { Game } = await import("./game/game.ts");
   const canvas = document.getElementById("game") as HTMLCanvasElement;
-  const game = await Game.create({ canvas, mobile, quality, fixedResolution: bench ? Number(fixed ?? 1) : fixed ? Number(fixed) : undefined });
+  const ssrParam = params.get("ssr");
+  const reflections = ssrParam === null ? undefined : !(ssrParam === "0" || ssrParam === "false");
+  const game = await Game.create({ canvas, mobile, quality, reflections, fixedResolution: bench ? Number(fixed ?? 1) : fixed ? Number(fixed) : undefined });
   (window as unknown as { __game: unknown }).__game = game;
   game.start();
   await game.whenReady();

@@ -64,3 +64,54 @@ export const performance = {
   /** MSAA sample count (WebGPU supports 1 or 4). */
   msaaSamples: { desktop: 4, mobile: 4 },
 } as const;
+
+/**
+ * FLOOR — polished surface with mirror-like inlaid grid lines.
+ * Lines and tiles get different roughness/metalness via a generated texture,
+ * so lines catch the sky and screen-space reflections more sharply.
+ */
+export const floor = {
+  /** Size of one texture tile in metres (major grid spacing). Minor lines every metre. */
+  tileSize: 4,
+  tileRoughness: 0.18,
+  /** Lacquered finish: dielectric reflectance multiplier (1 = 4% F0, 4.5 ≈ 18%). Makes the floor mirror the robot. */
+  reflectanceFactor: 4.5,
+  /** Inlaid lines: bright, glossy enamel strips with a hint of metal. */
+  lineRoughness: 0.08,
+  lineMetallic: 0.25,
+  /** Albedo of the strips (linear RGB). */
+  lineColor: [0.97, 0.9, 0.8],
+  /** Faint self-illumination so the strips stay luminous inside shadows (linear RGB). */
+  lineGlow: [0.11, 0.085, 0.06],
+  /** Line widths in texture pixels (512 px per tile → 128 px per metre). */
+  minorLineWidth: 3,
+  majorLineWidth: 6,
+  environmentIntensity: 0.75,
+} as const;
+
+/**
+ * REFLECTIONS — screen-space reflections (SSR) per quality tier.
+ * SSR ray-marches the depth buffer every frame: it's the most expensive effect
+ * in the game. Rays that leave the screen fall back to the sky probe.
+ * `?ssr=0` / `?ssr=1` overrides the tier for testing.
+ */
+export const reflections = {
+  enabled: { low: false, medium: true, high: true },
+  /** 0 = full resolution, 1 = half, 2 = quarter. */
+  downsample: { low: 1, medium: 1, high: 0 },
+  maxSteps: { low: 40, medium: 60, high: 120 },
+  /**
+   * Roughness-based blur (0 disables blur and its extra passes). Kept off: its combiner
+   * smears across the floor/sky depth edge and draws a visible line on the horizon.
+   */
+  blurDispersionStrength: { low: 0, medium: 0, high: 0 },
+  strength: 0.95,
+  /** World-space ray length. m */
+  maxDistance: 12,
+  /** Ray-march step in screen pixels (larger = faster, coarser). */
+  step: 3,
+  thickness: 0.15,
+  reflectionSpecularFalloffExponent: 1.4,
+  /** Only surfaces at least this reflective get SSR: the lacquered floor (~9%), not the robot shell (4%). */
+  reflectivityThreshold: 0.06,
+} as const;

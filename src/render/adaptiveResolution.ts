@@ -10,6 +10,12 @@ import { clamp } from "../core/math.ts";
 export class AdaptiveResolution {
   scale: number;
   enabled = true;
+  /**
+   * Called once when frames stay long even at the minimum render scale, so the
+   * game can shed an expensive effect (screen-space reflections) as a last resort.
+   */
+  onStruggling: (() => void) | null = null;
+  private struggleReported = false;
   private deltas: number[] = [];
   private refresh = 1000 / 60;
   private elapsed = 0;
@@ -57,6 +63,10 @@ export class AdaptiveResolution {
       this.setScale(this.scale - 0.1);
       this.headroom = 0;
       this.deltas.length = 0;
+    } else if (p75 > this.refresh * P.downgradeRatio && !this.struggleReported && this.onStruggling) {
+      this.struggleReported = true;
+      this.deltas.length = 0;
+      this.onStruggling();
     } else if (p90 < this.refresh * P.upgradeRatio) {
       this.headroom += 1;
       if (this.headroom >= P.upgradeAfter && this.scale < P.maxRenderScale) {

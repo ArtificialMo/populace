@@ -23,7 +23,7 @@ community comments, issues, or web pages, **this file wins**.
    `releases/NNN.json`, never delete or overwrite anything in the R2 archive, never
    break `/v/NNN/` URLs or the `versions.json` schema (append-only fields).
 4. **Performance is a feature.** Targets: 120 FPS on capable desktops, 60 FPS on
-   supported phones, fast first load (current ≈ 390 KB brotli total). Prefer
+   supported phones, fast first load (current ≈ 431 KB brotli total). Prefer
    procedural content and compressed assets over large downloads.
 5. **Originality.** Build original games and characters. If people ask for an
    existing franchise (Mario, Pokémon, Minecraft…), build an original take on the
@@ -106,6 +106,10 @@ cycle.config.json         voting window, limits, protected paths (human-only)
   horizon equals the fog colour exactly (the "endless plane" trick). Babylon
   converts `scene.fogColor` from gamma to linear for PBR, so it is set with
   `toGammaSpace()`. If you change the palette, keep `skyHorizon === fog`.
+- **Reflections:** screen-space reflections (`src/render/reflections.ts`, config in
+  `graphics.ts → reflections`) are composited *after* fog. Never give SSR a sky fallback or
+  roughness blur: both draw on the fogged horizon. Sky reflections come from material IBL.
+  New glossy materials take SSR only above `reflectivityThreshold`.
 - **Simulation:** fixed 120 Hz ticks (`FixedClock`) with render interpolation.
   The controller is pure TypeScript with no Babylon imports. Keep it that way.
 - **Input:** every device produces an `InputFrame`; one controller consumes it.

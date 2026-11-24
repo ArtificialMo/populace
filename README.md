@@ -46,7 +46,7 @@ A little robot in an endless world. Walk, run, turn, jump. Nothing else, yet.
 | **Playwright (WebGPU via SwiftShader) + Vitest** | Real-browser e2e, deterministic simulation API, visual inspection tooling for agents |
 | **GitHub Actions** | Privilege-separated autonomous cycle (see `AGENTS.md` §2) |
 
-Current footprint: **~390 KB brotli** total download, **82 draw calls**, **~46k triangles**,
+Current footprint: **~431 KB brotli** total download, **83 draw calls**, **~46k triangles**,
 120 Hz fixed-step simulation, adaptive resolution.
 
 ## Develop

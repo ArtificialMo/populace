@@ -15,6 +15,7 @@ import { flatWorld } from "./world.ts";
 import { FollowCamera } from "../camera/followCamera.ts";
 import { createEnvironment, type Environment } from "../render/environment.ts";
 import { AdaptiveResolution } from "../render/adaptiveResolution.ts";
+import { reflections as reflectionConfig } from "../config/graphics.ts";
 import { createRobot, type RobotRig } from "../robot/robotModel.ts";
 import { RobotAnimator } from "../robot/robotAnimator.ts";
 
@@ -24,6 +25,8 @@ export interface GameOptions {
   quality: QualityTier;
   /** Disable adaptive resolution (benchmarks need a fixed workload). */
   fixedResolution?: number;
+  /** Screen-space reflections; undefined = quality-tier default. */
+  reflections?: boolean;
 }
 
 export interface FrameStats {
@@ -54,6 +57,9 @@ export class Game {
   readonly animator: RobotAnimator;
   readonly resolution: AdaptiveResolution;
   readonly touch: TouchSource;
+  /** SSR pipeline when enabled (see render/reflections.ts). */
+  ssr: { isEnabled?: boolean; dispose(): void } | null = null;
+  private readonly reflectionsReady: Promise<void>;
   private readonly clock = new FixedClock(simulation.tickRate, simulation.maxTicksPerFrame);
   private prev = { x: 0, y: 0, z: 0, yaw: 0 };
   private time = 0;
@@ -102,6 +108,20 @@ export class Game {
     this.camera = new FollowCamera(scene, 0);
     this.camera.snap(this.followTarget());
 
+    // Screen-space reflections are loaded on demand so tiers without SSR never download it.
+    this.reflectionsReady =
+      (opts.reflections ?? reflectionConfig.enabled[opts.quality])
+        ? import("../render/reflections.ts").then(({ createReflections }) => {
+            const samples = (opts.mobile ? perfConfig.msaaSamples.mobile : perfConfig.msaaSamples.desktop) > 1 ? 4 : 1;
+            this.ssr = createReflections(scene, this.camera.camera, opts.quality, this.env.environmentTexture, samples);
+            this.resolution.onStruggling = () => {
+              console.info("[game] frame budget exceeded at minimum resolution: disabling screen-space reflections");
+              this.ssr?.dispose();
+              this.ssr = null;
+            };
+          })
+        : Promise.resolve();
+
     this.touch = new TouchSource(opts.canvas.parentElement ?? document.body);
     this.input = new InputManager([new KeyboardMouseSource(opts.canvas), this.touch, new GamepadSource()]);
 
@@ -121,8 +141,9 @@ export class Game {
   }
 
   /** Resolves once shaders are compiled and the first frame can render without hitches. */
-  whenReady(): Promise<void> {
-    return new Promise((res) => this.scene.executeWhenReady(() => res()));
+  async whenReady(): Promise<void> {
+    await this.reflectionsReady;
+    await new Promise<void>((res) => this.scene.executeWhenReady(() => res()));
   }
 
   start(): void {

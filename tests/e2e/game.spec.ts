@@ -80,3 +80,22 @@ test("shows a graceful compatibility screen without WebGPU", async ({ page }) =>
   await expect(page.locator("#compat")).toBeVisible();
   await expect(page.locator("#compat h1")).toContainText("needs WebGPU");
 });
+
+test("screen-space reflections run cleanly and can be shed at runtime", async ({ page }) => {
+  const w = await openGame(page, "quality=low&scale=0.5&ssr=1");
+  expect(await page.evaluate("!!window.__game.ssr")).toBe(true);
+  await page.waitForTimeout(1500);
+  const before = (await page.evaluate("window.__game.stats().frames")) as number;
+  // Simulate a device that is still too slow at minimum resolution.
+  await page.evaluate("window.__game.resolution.onStruggling()");
+  expect(await page.evaluate("window.__game.ssr")).toBeNull();
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate("window.__game.stats().frames")).toBeGreaterThan(before);
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});
+
+test("?ssr=0 disables reflections", async ({ page }) => {
+  await openGame(page, "quality=high&scale=0.5&ssr=0");
+  expect(await page.evaluate("window.__game.ssr")).toBeNull();
+});

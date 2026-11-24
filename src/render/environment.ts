@@ -16,7 +16,7 @@ import { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
-import { lighting, palette, shadows, type QualityTier } from "../config/graphics.ts";
+import { floor, lighting, palette, shadows, type QualityTier } from "../config/graphics.ts";
 import { createSky } from "./sky.ts";
 
 const c3 = (a: readonly number[]) => new Color3(a[0], a[1], a[2]);
@@ -24,7 +24,7 @@ const toSrgb = (v: number) => Math.round(Math.pow(Math.min(1, Math.max(0, v)), 1
 const css = (a: readonly number[]) => `rgb(${toSrgb(a[0]!)},${toSrgb(a[1]!)},${toSrgb(a[2]!)})`;
 
 /** Tile size of the ground texture in metres. The ground mesh snaps to it so the grid never swims. */
-const TILE = 4;
+const TILE = floor.tileSize;
 const GROUND_SIZE = 640;
 
 export interface Environment {
@@ -116,18 +116,25 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
   // --- Ground: endless plane = large snapped tile + fog that matches the sky horizon ---
   const ground = CreateGround("ground", { width: GROUND_SIZE, height: GROUND_SIZE, subdivisions: 1 }, scene);
   const gmat = new PBRMaterial("groundMat", scene);
-  gmat.albedoTexture = makeGridTexture(scene);
-  gmat.metallic = 0;
-  gmat.roughness = 0.92;
-  gmat.environmentIntensity = 0.35;
-  gmat.specularIntensity = 0.4;
+  const grid = makeGridTextures(scene);
+  gmat.albedoTexture = grid.albedo;
+  // Roughness (G) and metalness (B) per texel: polished tiles, mirror-like metal strips.
+  gmat.metallicTexture = grid.surface;
+  gmat.useRoughnessFromMetallicTextureAlpha = false;
+  gmat.useRoughnessFromMetallicTextureGreen = true;
+  gmat.useMetallnessFromMetallicTextureBlue = true;
+  gmat.metallic = 1;
+  gmat.roughness = 1;
+  gmat.metallicF0Factor = floor.reflectanceFactor;
+  gmat.emissiveTexture = grid.glow;
+  gmat.emissiveColor = new Color3(1, 1, 1);
+  gmat.environmentIntensity = floor.environmentIntensity;
   gmat.maxSimultaneousLights = 2;
   ground.material = gmat;
   ground.receiveShadows = true;
   ground.isPickable = false;
   ground.alwaysSelectAsActiveMesh = true;
-  const tex = gmat.albedoTexture as Texture;
-  tex.uScale = tex.vScale = GROUND_SIZE / TILE;
+  for (const t of [grid.albedo, grid.surface, grid.glow]) t.uScale = t.vScale = GROUND_SIZE / TILE;
 
   // --- Contact shadow blob: grounds the character even where the shadow map is soft ---
   const blob = CreatePlane("contactBlob", { size: 1.25 }, scene);
@@ -188,34 +195,48 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
   };
 }
 
-function makeGridTexture(scene: Scene): DynamicTexture {
-  const px = 512; // 4 m tile → 128 px per metre
-  const tex = new DynamicTexture("groundGrid", { width: px, height: px }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
-  const ctx = tex.getContext() as CanvasRenderingContext2D;
-  ctx.fillStyle = css(palette.ground);
-  ctx.fillRect(0, 0, px, px);
-  const line = css(palette.groundLine);
-  // Minor lines every metre, major line on the tile edge. Drawn soft for clean mip levels.
-  ctx.strokeStyle = line;
-  ctx.globalAlpha = 0.07;
-  ctx.lineWidth = 2;
-  for (let i = 1; i < 4; i++) {
-    const p = (i * px) / 4;
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, px);
-    ctx.moveTo(0, p);
-    ctx.lineTo(px, p);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 0.15;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(0, 0, px, px);
-  ctx.globalAlpha = 1;
-  tex.update(true);
-  tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE;
-  tex.anisotropicFilteringLevel = 16;
-  return tex;
+/**
+ * Floor textures for one tile (4 m): minor lines every metre, a major line on the tile edge.
+ * Two maps share the same layout so the shiny strips line up exactly:
+ *  - albedo: warm floor colour, champagne-metal strips
+ *  - surface: G = roughness, B = metalness (read linearly by the PBR shader)
+ */
+function makeGridTextures(scene: Scene): { albedo: DynamicTexture; surface: DynamicTexture; glow: DynamicTexture } {
+  const px = 512;
+  const draw = (name: string, base: string, line: string) => {
+    const tex = new DynamicTexture(name, { width: px, height: px }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
+    const ctx = tex.getContext() as CanvasRenderingContext2D;
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, px, px);
+    ctx.fillStyle = line;
+    const minor = floor.minorLineWidth;
+    const major = floor.majorLineWidth;
+    for (let i = 1; i < 4; i++) {
+      const p = Math.round((i * px) / 4 - minor / 2);
+      ctx.fillRect(p, 0, minor, px);
+      ctx.fillRect(0, p, px, minor);
+    }
+    // Major line straddles the tile edge (half on each side) so it tiles seamlessly.
+    const h = major / 2;
+    ctx.fillRect(0, 0, h, px);
+    ctx.fillRect(px - h, 0, h, px);
+    ctx.fillRect(0, 0, px, h);
+    ctx.fillRect(0, px - h, px, h);
+    tex.update(true);
+    tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE;
+    tex.anisotropicFilteringLevel = 16;
+    return tex;
+  };
+  const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
+  const albedo = draw("floorAlbedo", css(palette.ground), css(floor.lineColor));
+  const surface = draw(
+    "floorSurface",
+    `rgb(0,${byte(floor.tileRoughness)},0)`,
+    `rgb(0,${byte(floor.lineRoughness)},${byte(floor.lineMetallic)})`,
+  );
+  surface.gammaSpace = false;
+  const glow = draw("floorGlow", "rgb(0,0,0)", css(floor.lineGlow));
+  return { albedo, surface, glow };
 }
 
 function makeBlobTexture(scene: Scene): DynamicTexture {
