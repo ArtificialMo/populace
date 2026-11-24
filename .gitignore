@@ -1,8 +1,8 @@
 node_modules/
-dist/
-site/
-archive/
-.cycle/
+/dist/
+/site/
+/archive/
+/.cycle/
 test-results/
 playwright-report/
 bench/results/

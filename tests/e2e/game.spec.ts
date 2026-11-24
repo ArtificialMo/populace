@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+import { openGame, state } from "./helpers.ts";
+
+test("boots on WebGPU without errors or external requests", async ({ page }) => {
+  const w = await openGame(page);
+  await page.waitForTimeout(1000);
+  const s = await page.evaluate(() => (window as any).__game.stats());
+  expect(s.frames).toBeGreaterThan(2);
+  expect(s.drawCalls).toBeGreaterThan(5);
+  expect(w.errors).toEqual([]);
+  expect(w.external, "builds must be self-contained (no CDN)").toEqual([]);
+  await expect(page.locator(".brand__chip")).toHaveText(/Post #\d{3}/);
+});
+
+test("keyboard: WASD moves, Shift runs, Space jumps", async ({ page }) => {
+  await openGame(page);
+  await page.locator("#game").focus();
+  const g = (fn: string) => page.evaluate(fn);
+  await g("window.__game.paused = true");
+  const before = await state(page);
+  await page.keyboard.down("KeyW");
+  await g("window.__game.simulate(1)");
+  const walked = await state(page);
+  expect(walked.speed).toBeGreaterThan(1.5);
+  await page.keyboard.down("ShiftLeft");
+  await g("window.__game.simulate(1)");
+  const ran = await state(page);
+  expect(ran.speed).toBeGreaterThan(walked.speed + 1);
+  await page.keyboard.up("ShiftLeft");
+  await page.keyboard.up("KeyW");
+  // Camera looks along +Z at yaw 0, so W moves +Z.
+  expect(ran.z - before.z).toBeGreaterThan(2);
+  await page.keyboard.down("Space");
+  await g("window.__game.simulate(0.2)");
+  expect((await state(page)).y).toBeGreaterThan(0.3);
+  await page.keyboard.up("Space");
+  await g("window.__game.simulate(1.5)");
+  expect((await state(page)).grounded).toBe(true);
+});
+
+test("touch: left stick moves, right stick looks, jump button jumps — simultaneously", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 640, height: 360 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await openGame(page);
+  await expect(page.locator(".touch-ui")).toBeVisible();
+  await page.evaluate("window.__game.paused = true");
+  const cdp = await ctx.newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", points: Array<{ x: number; y: number; id: number }>) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id, radiusX: 4, radiusY: 4, force: 1 })) });
+  const before = await state(page);
+  // Finger 1 on the left half, finger 2 on the right half.
+  await touch("touchStart", [{ x: 120, y: 280, id: 1 }]);
+  await touch("touchStart", [{ x: 120, y: 280, id: 1 }, { x: 520, y: 280, id: 2 }]);
+  await touch("touchMove", [{ x: 120, y: 200, id: 1 }, { x: 580, y: 280, id: 2 }]); // full up + right
+  await page.evaluate("window.__game.simulate(1)");
+  const moving = await state(page);
+  expect(moving.speed).toBeGreaterThan(3); // full deflection reaches the run zone
+  expect(moving.camYaw).toBeGreaterThan(before.camYaw + 0.5);
+  // Third finger taps jump while both sticks are held.
+  const jump = await page.locator(".jump-btn").boundingBox();
+  const jp = { x: jump!.x + jump!.width / 2, y: jump!.y + jump!.height / 2, id: 3 };
+  await touch("touchStart", [{ x: 120, y: 200, id: 1 }, { x: 580, y: 280, id: 2 }, jp]);
+  await page.evaluate("window.__game.simulate(0.15)");
+  expect((await state(page)).y).toBeGreaterThan(0.2);
+  await touch("touchEnd", []);
+  await ctx.close();
+});
+
+test("time travel panel lists versions with the current one highlighted", async ({ page }) => {
+  await openGame(page);
+  await page.locator(".brand").click();
+  await expect(page.locator(".tt__item").first()).toBeVisible();
+  await expect(page.locator(".tt__item.is-current .tt__num")).toHaveText(/#\d{3}/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".tt")).toBeHidden();
+});
+
+test("shows a graceful compatibility screen without WebGPU", async ({ page }) => {
+  await page.goto("./?nowebgpu");
+  await expect(page.locator("#compat")).toBeVisible();
+  await expect(page.locator("#compat h1")).toContainText("needs WebGPU");
+});

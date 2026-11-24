@@ -25,6 +25,8 @@ const { values } = parseArgs({
     yaw: { type: "string" },
     distance: { type: "string" },
     noFollow: { type: "boolean", default: false },
+    /** CSS selector to click once the game is ready (e.g. ".brand" opens time travel). */
+    click: { type: "string" },
   },
 });
 
@@ -83,6 +85,10 @@ await page.evaluate(
   },
   [steps, values.sim, values.yaw !== undefined ? Number(values.yaw) : null, values.distance !== undefined ? Number(values.distance) : null, values.noFollow] as const,
 );
+if (values.click) {
+  await page.click(values.click);
+  await page.waitForTimeout(800);
+}
 const t0 = Date.now();
 let simulated = 0;
 const nextFrames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

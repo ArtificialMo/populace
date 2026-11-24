@@ -18,7 +18,7 @@ export const dampFactor = (sharpness: number, dt: number): number => 1 - Math.ex
 export const damp = (current: number, target: number, sharpness: number, dt: number): number =>
   lerp(current, target, dampFactor(sharpness, dt));
 
-/** Wrap angle to (-PI, PI]. */
+/** Wrap angle to [-PI, PI). */
 export const wrapAngle = (a: number): number => {
   a = (a + Math.PI) % TAU;
   if (a < 0) a += TAU;
