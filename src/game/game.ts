@@ -134,6 +134,7 @@ export class Game {
     if (groundFxConfig.enabled[opts.quality]) {
       const fx = createGroundFx(scene, this.camera.camera, this.robot.root, [this.robot.legs[0].ankle, this.robot.legs[1].ankle], opts.quality);
       this.groundFx = fx;
+      this.env.addShadowCaster(fx.dustMesh);
     }
     this.animator.onStep = (leg, w) => {
       this.groundFx?.step(leg, w, this.controller.runBlend);

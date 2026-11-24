@@ -267,12 +267,8 @@ export const groundFx = {
     opacity: 0.9,
     /** Running speed (0..1 run blend) above which steps leave a dust trail. */
     trailRun: 0.4,
-    /** Volumetric look: sun-lit and self-shadowed colours, density, floor shadow strength. */
-    lit: [1.12, 1.12, 1.1],
-    shade: [0.8, 0.78, 0.78],
-    /** (Unused by the opaque puffball shader; kept for compatibility.) */
-    density: 1,
-    shadow: 0.22,
+    /** Solid cartoon puffs (real geometry): matte white. */
+    color: [0.95, 0.94, 0.92],
   },
 } as const;
 

@@ -1,4 +1,5 @@
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -7,8 +8,6 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
-import { createDustMaterial } from "./dustVolume.ts";
-import { sunDirection } from "./environment.ts";
 import { groundFx as GFX, wind as WIND, type QualityTier } from "../config/graphics.ts";
 import { rng } from "../core/math.ts";
 
@@ -20,6 +19,8 @@ import { rng } from "../core/math.ts";
  */
 
 export interface GroundFx {
+  /** The dust mesh (added as a shadow caster by the game). */
+  readonly dustMesh: import("@babylonjs/core/Meshes/mesh").Mesh;
   /** Debug: live footprints. */
   readonly stats: () => { prints: number };
   step(leg: number, weight: number, run: number): void;
@@ -77,51 +78,27 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   printMesh.thinInstanceSetBuffer("color", printColors, 4, false);
   let printNext = 0;
 
-  // ---------- Dust: volumetric puffs (ray-marched, sun-lit) + their soft floor shadows ----------
-  const sun = sunDirection().normalize();
-  const dustMat = createDustMaterial(scene, sun, G.dust.lit, G.dust.shade, G.dust.density);
-  const dustMesh = CreatePlane("dust", { size: 1 }, scene);
+  // ---------- Dust: solid cartoon puffs as real geometry ----------
+  // Each puff = a big sphere + a smaller overlapping one (thin instances of one low-poly sphere).
+  // Real meshes write depth, normals and reflectivity like everything else, so they are fully
+  // opaque (screen-space reflections never paint the floor over them), stable, and they cast
+  // real sun shadows.
+  const dustMesh = CreateSphere("dust", { diameter: 1, segments: 12 }, scene);
+  const dustMat = new PBRMaterial("dustMat", scene);
+  dustMat.albedoColor = new Color3(G.dust.color[0], G.dust.color[1], G.dust.color[2]);
+  dustMat.metallic = 0;
+  dustMat.roughness = 1;
+  dustMat.environmentIntensity = 0.9;
+  dustMat.maxSimultaneousLights = 2;
   dustMesh.material = dustMat;
-  // Shadows of the puffs on the floor: soft blobs projected along the sun direction.
-  const shadowTex = new DynamicTexture("dustShadowTex", { width: 64, height: 64 }, scene, true);
-  {
-    const ctx = shadowTex.getContext() as CanvasRenderingContext2D;
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, "rgba(255,255,255,1)");
-    g.addColorStop(0.55, "rgba(255,255,255,0.45)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    shadowTex.hasAlpha = true;
-    shadowTex.update(false);
-  }
-  const shadowMat = new PBRMaterial("dustShadowMat", scene);
-  shadowMat.unlit = true;
-  shadowMat.albedoColor = new Color3(1, 1, 1);
-  shadowMat.albedoTexture = shadowTex;
-  shadowMat.opacityTexture = shadowTex;
-  shadowMat.disableDepthWrite = true;
-  shadowMat.zOffset = -1;
-  const shadowMesh = CreatePlane("dustShadows", { size: 1 }, scene);
-  shadowMesh.rotation.x = Math.PI / 2;
-  shadowMesh.bakeCurrentTransformIntoVertices();
-  shadowMesh.material = shadowMat;
-  shadowMesh.isPickable = false;
-  shadowMesh.alwaysSelectAsActiveMesh = true;
   dustMesh.isPickable = false;
   dustMesh.alwaysSelectAsActiveMesh = true;
+  dustMesh.receiveShadows = true;
   const D = G.dust.max;
-  const dustMatrices = new Float32Array(16 * D);
-  const dustColors = new Float32Array(4 * D);
-  const dust = Array.from({ length: D }, () => ({ p: new Vector3(), v: new Vector3(), age: 1e9, life: 1, size: 0.1, grow: 0.3, seed: [0, 0, 0] as [number, number, number] }));
+  const dustMatrices = new Float32Array(16 * D * 2);
+  const dust = Array.from({ length: D }, () => ({ p: new Vector3(), v: new Vector3(), age: 1e9, life: 1, size: 0.1, grow: 0.3, off: new Vector3(), small: 0.6 }));
   dustMesh.thinInstanceSetBuffer("matrix", dustMatrices, 16, false);
-  dustMesh.thinInstanceSetBuffer("color", dustColors, 4, false);
-  const shadowMatrices = new Float32Array(16 * D);
-  const shadowColors = new Float32Array(4 * D);
-  shadowMesh.thinInstanceSetBuffer("matrix", shadowMatrices, 16, false);
-  shadowMesh.thinInstanceSetBuffer("color", shadowColors, 4, false);
   let dustNext = 0;
-  const order = Array.from({ length: D }, (_, i) => i);
   const puff = (x: number, z: number, vx: number, vz: number, vy: number, size: number) => {
     const d = dust[dustNext]!;
     dustNext = (dustNext + 1) % D;
@@ -130,9 +107,11 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     d.age = 0;
     d.life = G.dust.life * (0.7 + rand() * 0.6);
     d.size = size;
-    // Smoke billows: puffs grow 3-4x so neighbours overlap and merge into one body.
     d.grow = size * (0.5 + rand() * 0.4);
-    d.seed = [rand(), rand(), rand()];
+    // Second, smaller blob: offset to one side and a little up.
+    const a = rand() * Math.PI * 2;
+    d.off.set(Math.cos(a) * 0.42, 0.1 + rand() * 0.15, Math.sin(a) * 0.42);
+    d.small = 0.5 + rand() * 0.2;
   };
 
   // ---------- Wind ----------
@@ -145,6 +124,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   const windDir = G.wind.direction;
 
   return {
+    dustMesh,
     stats: () => ({ prints: Array.from(printAge).filter((a) => a < G.footprints.life).length }),
     wind,
     step(leg, weight, run) {
@@ -163,7 +143,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         // One solid puff per running step, kicked backward from the foot.
         const a = back + (rand() - 0.5) * 0.6;
         const sp = (0.15 + rand() * 0.25) * run;
-        puff(fp.x, fp.z, Math.cos(a) * sp, Math.sin(a) * sp, 0.1 + rand() * 0.15, 0.14 + rand() * 0.06 * run);
+        puff(fp.x, fp.z, Math.cos(a) * sp, Math.sin(a) * sp, 0.1 + rand() * 0.15, 0.09 + rand() * 0.04 * run);
       }
     },
     land(impact) {
@@ -175,7 +155,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         const a = phase + (i / n) * Math.PI * 2 + (rand() - 0.5) * 1.2;
         const sp = (0.25 + 0.5 * k) * (0.6 + rand() * 0.6);
         const r0 = 0.1 + rand() * 0.06;
-        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.05 + rand() * 0.15, (0.2 + 0.1 * k) * (0.8 + rand() * 0.4));
+        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.05 + rand() * 0.15, (0.13 + 0.07 * k) * (0.8 + rand() * 0.4));
       }
     },
     update(dt) {
@@ -214,50 +194,37 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       }
       printMesh.thinInstanceBufferUpdated("color");
 
-      // ---- Dust: drift with wind, rise, grow, fade (the shader faces it to the camera) ----
-      for (const d of dust) d.age += dt;
-      // Draw back to front (sorted per frame) so overlapping puffs never pop in front of each other.
-      const cam = camera.globalPosition;
-      order.sort((ia, ib) => Vector3.DistanceSquared(dust[ib]!.p, cam) - Vector3.DistanceSquared(dust[ia]!.p, cam));
-      for (let slot = 0; slot < D; slot++) {
-        const i = slot;
-        const d = dust[order[slot]!]!;
+      // ---- Dust: drift, swell, then shrink to nothing as one solid piece ----
+      const put = (slot: number, x: number, y: number, z: number, sx: number, sy: number) => {
+        Matrix.ScalingToRef(sx, sy, sx, tmpM);
+        tmpM.setTranslationFromFloats(x, y, z);
+        tmpM.copyToArray(dustMatrices, slot * 16);
+      };
+      for (let i = 0; i < D; i++) {
+        const d = dust[i]!;
+        d.age += dt;
         const u = d.age / d.life;
         if (u >= 1) {
-          Matrix.ScalingToRef(0, 0, 0, tmpM);
-          tmpM.copyToArray(dustMatrices, i * 16);
-          tmpM.copyToArray(shadowMatrices, i * 16);
-          dustColors[i * 4 + 3] = 0;
-          shadowColors[i * 4 + 3] = 0;
+          put(i * 2, 0, -10, 0, 0, 0);
+          put(i * 2 + 1, 0, -10, 0, 0, 0);
           continue;
         }
-        d.v.x += (wind.x * 0.6 - d.v.x) * dt * 1.5;
-        d.v.z += (wind.z * 0.6 - d.v.z) * dt * 1.5;
-        d.v.y *= 1 - Math.min(1, 2 * dt);
+        d.v.x += (wind.x * 0.4 - d.v.x) * dt * 2;
+        d.v.z += (wind.z * 0.4 - d.v.z) * dt * 2;
+        d.v.y *= 1 - Math.min(1, 2.5 * dt);
         d.p.addInPlace(d.v.scale(dt));
-        const s = d.size + d.grow * Math.sqrt(u);
-        // Puff radius s/2: keep the whole sphere above the floor so the floor never cuts it.
-        if (d.p.y < s * 0.5 + 0.005) d.p.y = s * 0.5 + 0.005;
-        // No opacity fade: the shader condenses and erodes the smoke with age.
-        const fade = 1;
-        // Matrix = centre + uniform scale (radius); colour = seed + opacity.
-        Matrix.ScalingToRef(s * 0.5, s * 0.5, s * 0.5, tmpM);
-        tmpM.setTranslationFromFloats(d.p.x, d.p.y, d.p.z);
-        tmpM.copyToArray(dustMatrices, i * 16);
-        dustColors.set([d.seed[0], d.seed[1], u, G.dust.opacity * fade], i * 4);
-        // Shadow: where the sun ray through the puff hits the floor; softer and wider when higher.
-        const sx = d.p.x - (sun.x * d.p.y) / sun.y;
-        const sz = d.p.z - (sun.z * d.p.y) / sun.y;
-        const ss = s * (1.1 + d.p.y * 1.5);
-        Matrix.ScalingToRef(ss, 1, ss, tmpM);
-        tmpM.setTranslationFromFloats(sx, 0.003, sz);
-        tmpM.copyToArray(shadowMatrices, i * 16);
-        shadowColors.set([0, 0, 0, (G.dust.shadow * fade * Math.pow(1 - u, 1.5)) / (1 + d.p.y * 3)], i * 4);
+        // Pop in (springy overshoot), swell, then shrink smoothly away.
+        const pop = u < 0.12 ? Math.sin((u / 0.12) * Math.PI * 0.5) * 1.08 : 1.08 - 0.08 * Math.min(1, (u - 0.12) / 0.1);
+        const shrink = 1 - Math.pow(Math.max(0, (u - 0.3) / 0.7), 1.4);
+        const s = (d.size + d.grow * Math.sqrt(u)) * pop * shrink;
+        // Slightly squashed (cartoon); keep it resting on/above the floor.
+        const r = s * 0.5;
+        if (d.p.y < r * 0.85) d.p.y = r * 0.85;
+        put(i * 2, d.p.x, d.p.y, d.p.z, s, s * 0.85);
+        const s2 = s * d.small;
+        put(i * 2 + 1, d.p.x + d.off.x * s, Math.max(d.p.y + d.off.y * s, s2 * 0.45), d.p.z + d.off.z * s, s2, s2 * 0.88);
       }
       dustMesh.thinInstanceBufferUpdated("matrix");
-      dustMesh.thinInstanceBufferUpdated("color");
-      shadowMesh.thinInstanceBufferUpdated("matrix");
-      shadowMesh.thinInstanceBufferUpdated("color");
     },
   };
 }
