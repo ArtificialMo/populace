@@ -173,3 +173,26 @@ export const reflections = {
   /** Only surfaces at least this reflective get SSR: the lacquered floor (~9%), not the robot shell (4%). */
   reflectivityThreshold: 0.06,
 } as const;
+
+/**
+ * SUN GLINTS (src/render/glint.ts): star sprites where the sun's hot spot reflects into the
+ * camera, drawn on top of everything. Strength follows the highlight's brightness through a
+ * hard knee: below `threshold` nothing, from `threshold + knee` full blast.
+ */
+export const glint = {
+  enabled: true,
+  threshold: 0.35,
+  knee: 0.2,
+  /** Highlight sharpness used for the brightness falloff (GGX alpha; smaller = narrower window). */
+  robotRoughness: 0.035,
+  /** Sprite size as a fraction of screen height (constant on screen, like a lens effect). */
+  robotScreenSize: 0.22,
+  floorScreenSize: 0.16,
+  intensity: 1.4,
+  floorIntensity: 0.85,
+  color: [1.0, 0.96, 0.9],
+  /** Star points, base rotation and slow spin (rad/s). */
+  rays: 6,
+  rotation: 0.3,
+  spin: 0.15,
+} as const;

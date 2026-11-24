@@ -18,6 +18,8 @@ import { AdaptiveResolution } from "../render/adaptiveResolution.ts";
 import { reflections as reflectionConfig } from "../config/graphics.ts";
 import { createRobot, type RobotRig } from "../robot/robotModel.ts";
 import { addRimLine } from "../render/rimLight.ts";
+import { createGlints, type Glints } from "../render/glint.ts";
+import { glint as glintConfig } from "../config/graphics.ts";
 import { sunDirection } from "../render/environment.ts";
 import { RobotAnimator } from "../robot/robotAnimator.ts";
 
@@ -66,6 +68,8 @@ export class Game {
   private prev = { x: 0, y: 0, z: 0, yaw: 0 };
   private time = 0;
   private frames = 0;
+  /** Sun glint sprite on the robot's head (see render/glint.ts). */
+  glint: Glints | null = null;
   private cpuMs = 0;
   private landedAccum = 0;
   private jumpedAccum = false;
@@ -109,6 +113,7 @@ export class Game {
     this.controller.yaw = Math.PI * 0.82; // face the camera slightly at the start — say hello
     this.camera = new FollowCamera(scene, 0);
     this.camera.snap(this.followTarget());
+    this.glint = glintConfig.enabled ? createGlints(scene, this.camera.camera, this.robot.head, this.robot.root, sunDirection()) : null;
     const rm = this.robot.materials;
     addRimLine([rm.shell, rm.accent, rm.joint, rm.visor], sunDirection());
 
@@ -183,6 +188,7 @@ export class Game {
     const dtMs = this.engine.getDeltaTime();
     this.resolution.frame(dtMs);
     if (!this.paused) this.update(Math.min(dtMs / 1000, 0.1));
+    this.glint?.update();
     this.scene.render();
     // Babylon's counter is cumulative unless instrumentation resets it; derive the per-frame value.
     const total = (this.engine as unknown as { _drawCalls?: { current: number } })._drawCalls?.current ?? 0;
