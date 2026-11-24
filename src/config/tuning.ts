@@ -134,6 +134,13 @@ export const animation = {
   idleDozeAfter: 4,
   /** Pelvis height when sitting on the floor. m */
   sitPelvisHeight: 0.115,
+  /** Easter egg: spin the camera this many full turns within the window and he gets dizzy. */
+  dizzyTurns: 5,
+  dizzyWindow: 3,
+  dizzyDuration: 3.2,
+  dizzyCooldown: 6,
+  /** Purely visual stagger back (the character's real position never changes). m */
+  dizzyStepBack: 0.11,
   /** Seconds standing still before the robot looks at the camera. */
   idleLookAtCameraDelay: 2.8,
   /** Average seconds between blinks. */

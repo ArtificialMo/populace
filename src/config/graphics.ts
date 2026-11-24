@@ -250,3 +250,21 @@ export const motionBlur = {
   /** Fade-out time once the camera rests. ms */
   settleMs: 150,
 } as const;
+
+/**
+ * GROUND EFFECTS (src/render/groundFx.ts): footprints and dust.
+ * Each is a single draw call (thin instances).
+ */
+export const groundFx = {
+  enabled: { low: false, medium: true, high: true },
+  footprints: { max: 48, life: 7, opacity: 0.16, color: [0.92, 0.86, 0.78] },
+  dust: { max: 64, life: 0.9, opacity: 0.32, color: [0.95, 0.88, 0.8] },
+} as const;
+
+/** WIND (shared by dust and sound): breeze + random gusts (m/s), direction (rad). */
+export const wind = {
+  breeze: 1.1,
+  gust: 4.2,
+  gustEvery: [4, 11],
+  direction: 0.6,
+} as const;

@@ -87,10 +87,31 @@ export class RobotAnimator {
   private waved = false;
   private lookAroundSide = 1;
   private sitW = 0;
+  /** Dizzy easter egg: seconds since it started (-1 = not dizzy). */
+  private dizzyT = -1;
+
+  /** Make him dizzy (camera spun around him). Visual only: he never actually moves. */
+  dizzy(): void {
+    if (this.dizzyT < 0) {
+      this.dizzyT = 0;
+      this.eyeScale.impulse(3);
+      this.antRoll.impulse(6);
+    }
+  }
+  get isDizzy(): boolean {
+    return this.dizzyT >= 0;
+  }
   /** Landing stumble (trunk pitch / stagger) and arm follow-through: underdamped springs. */
   private readonly stumblePitch = new Spring(0, 1.9, 0.32);
   private readonly stumbleRoll = new Spring(0, 2.1, 0.3);
   private readonly armFling = new Spring(0, 2.4, 0.28);
+
+  /** Called on each heel strike: leg index (0 = right) and step weight 0..1 (footprints, dust, sound). */
+  onStep: ((leg: number, weight: number) => void) | null = null;
+  /** True while sitting (for the effects/sound layers). */
+  get isSitting(): boolean {
+    return this.sitW > 0.5;
+  }
 
   private readonly rig: RobotRig;
   constructor(rig: RobotRig) {
@@ -162,6 +183,29 @@ export class RobotAnimator {
     this.idleTime = still ? this.idleTime + dt : 0;
     const idleW = smoothstep(0.1, 0.8, this.idleTime);
 
+    // ---- Dizzy (easter egg): wobbly head, swaying body, a little stagger back and recovery ----
+    let dizzyW = 0;
+    if (this.dizzyT >= 0) {
+      this.dizzyT += dt;
+      const D = A.dizzyDuration;
+      dizzyW = smoothstep(0, 0.25, this.dizzyT) * (1 - smoothstep(D - 0.6, D, this.dizzyT));
+      if (this.dizzyT > D) this.dizzyT = -1;
+    }
+    const dT = Math.max(0, this.dizzyT);
+    const dizzySway = dizzyW * (1 - this.amp * 0.6);
+    /** Per-leg stagger offset (back, then forward again near the end) and step lift. */
+    const dizzyStep = (leg: number) => {
+      if (dizzyW <= 0) return { back: 0, lift: 0 };
+      const D = A.dizzyDuration;
+      const a0 = 0.15 + 0.28 * leg;
+      const b0 = D - 1.0 + 0.28 * leg;
+      const out = smoothstep(a0, a0 + 0.3, dT);
+      const back = smoothstep(b0, b0 + 0.3, dT);
+      const bump = (x: number, s: number) => Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, (x - s) / 0.3))));
+      const still = 1 - this.amp;
+      return { back: A.dizzyStepBack * (out - back) * still, lift: 0.035 * (bump(dT, a0) + bump(dT, b0)) * still };
+    };
+
     // ---- Idle personality: wave, look around, tap a foot; sit down and doze when left alone ----
     if (!still) {
       // Woken up (or never idle): a startled wide-eyed hop if he was sitting.
@@ -217,6 +261,7 @@ export class RobotAnimator {
         this.antPitch.impulse(-1.6 * g.footfall * w);
         this.antCoil.impulse(-2.2 * g.footfall * w);
         this.headPitch.impulse(g.headNod * 12 * w);
+        this.onStep?.(i, w);
       }
       this.prevLegPhase[i] = lp;
     }
@@ -256,13 +301,14 @@ export class RobotAnimator {
     const pelvisY = lerp(pelvisYStand, A.sitPelvisHeight + dozeW * breathe * 0.003, sitW);
     const bob = pose.bob;
     r.pelvis.position.y = pelvisY;
+    r.pelvis.position.z = -(dizzyStep(0).back + dizzyStep(1).back) * 0.5;
     r.pelvis.position.x = idleW * noise1(t * 0.35, 1) * 0.012 + pose.pelvisX;
     r.pelvis.rotation.set(pose.pelvisPitch, pose.pelvisYaw, pose.pelvisRoll + idleW * noise1(t * 0.3, 2) * 0.025);
     r.root.rotation.z = bank + pose.rootRoll;
 
     // ---- Spine ----
     const st = this.stretch.update(0, dt);
-    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean + sitW * -0.06 + dozeW * (0.26 + breathe * 0.02), pose.spineYaw, pose.spineRoll + bank * 0.25 + stumbleR);
+    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean + dizzySway * 0.1 * Math.cos(dT * 3.1) + sitW * -0.06 + dozeW * (0.26 + breathe * 0.02), pose.spineYaw, pose.spineRoll + bank * 0.25 + stumbleR + dizzySway * 0.14 * Math.sin(dT * 3.1));
     r.pelvis.rotation.z += stumbleR * 0.4;
     const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
     const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
@@ -282,6 +328,10 @@ export class RobotAnimator {
       tgt.y = lerp(f.y, RIG.ankleHeight + air[1] + (s.vy < 0 ? -0.05 : 0), airW);
       tgt.pitch = lerp(f.pitch, -0.2, airW);
       tgt.yaw = lerp(f.yaw, 0, airW);
+      // Dizzy stagger: a small step back (one foot, then the other), then back again.
+      const ds = dizzyStep(i);
+      tgt.z -= ds.back;
+      tgt.y += ds.lift;
       // Foot tap (right foot): toes lift and tap the floor.
       if (i === 0 && tapW > 0) tgt.pitch -= tapW * 0.32 * Math.max(0, Math.sin(t * 10));
       // Sitting on the floor: legs out in front, toes up, splayed a little.
@@ -314,6 +364,11 @@ export class RobotAnimator {
       arm.shoulder.rotation.y = lerp(a.cross, 0, airW);
       arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * wParam - Math.abs(fling) * 0.5, -0.55, airW);
       arm.hand.rotation.x = -0.15;
+      // Dizzy: arms drift out for balance, wobbling.
+      if (dizzyW > 0) {
+        arm.shoulder.rotation.z += sideSign * dizzySway * (0.55 + 0.25 * Math.sin(dT * 4 + sideSign));
+        arm.shoulder.rotation.x += dizzySway * 0.2 * Math.sin(dT * 3.3 + sideSign * 1.3);
+      }
       // Sitting: hands rest beside the body on the floor.
       if (sitW > 0) {
         arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, 0.15 + dozeW * 0.1, sitW);
@@ -347,8 +402,11 @@ export class RobotAnimator {
     const hp = this.headPitch.update(dozeW * (0.5 + breathe * 0.05) - sitW * 0.1 - crouchLean * 0.6 - lean * 0.55 + idleW * (noise1(t * 0.27, 4) * 0.06 - 0.02) - airW * 0.08, dt);
     // Keep the head level: cancel part of the trunk's roll (pelvis list + trunk tilt).
     const hr = this.headRoll.update(-bank * 0.6 + idleW * noise1(t * 0.19, 3) * 0.06, dt) - (r.pelvis.rotation.z + r.spine.rotation.z) * pose.headLevel;
-    r.neck.rotation.set(hp * 0.5, hy * 0.4, hr * 0.4);
-    r.head.rotation.set(hp * 0.5, hy * 0.6, hr * 0.6);
+    const dzPitch = dizzySway * 0.16 * Math.cos(dT * 5.2);
+    const dzRoll = dizzySway * 0.22 * Math.sin(dT * 5.2);
+    const dzYaw = dizzySway * 0.18 * Math.sin(dT * 2.6);
+    r.neck.rotation.set(hp * 0.5 + dzPitch * 0.5, hy * 0.4 + dzYaw * 0.5, hr * 0.4 + dzRoll * 0.5);
+    r.head.rotation.set(hp * 0.5 + dzPitch * 0.5, hy * 0.6 + dzYaw * 0.5, hr * 0.6 + dzRoll * 0.5);
     // Head stabilisation: cancel part of the body bob so the head glides (1 = steady).
     r.head.position.y = RIG.headCenter - bob * pose.headStabilize * 0.85;
 
@@ -371,6 +429,7 @@ export class RobotAnimator {
       this.antCoil.impulse(-6 * k);
     }
     const ap = clamp(this.antPitch.update(lean * 1.3 - s.vy * 0.03 + bob * 7 + dozeW * 0.85, dt), -1.1, 1.1);
+    if (dizzyW > 0) this.antRoll.impulse(Math.sin(dT * 7) * 0.6 * dizzyW);
     const ar = clamp(this.antRoll.update(-bank * 1.8 + (r.pelvis.rotation.z + r.spine.rotation.z) * 2.5, dt), -1, 1);
     const tp = clamp(this.antTipPitch.update(ap, dt), -1.4, 1.4);
     const tr = clamp(this.antTipRoll.update(ar, dt), -1.3, 1.3);
@@ -410,11 +469,16 @@ export class RobotAnimator {
     }
     const es = this.eyeScale.update(target, dt);
     const shift = this.eyeShift.update(clamp(lookYaw * 0.05, -0.03, 0.03), dt);
+    let eyeIdx = 0;
     for (const e of r.eyes) {
-      e.scaling.y = Math.max(0.06, es * clamp01(blink));
+      // Dizzy: eyes swim and go mismatched.
+      const swim = dizzyW * 0.28 * Math.sin(dT * 6 + eyeIdx * Math.PI);
+      eyeIdx++;
+      e.scaling.y = Math.max(0.06, es * clamp01(blink) * (1 + swim));
       e.scaling.x = expr === "wide" ? 1.08 : expr === "squint" ? 1.06 : 1;
     }
-    r.eyeRoot.position.x = shift;
+    r.eyeRoot.position.x = shift + dizzyW * 0.018 * Math.sin(dT * 5.2);
+    r.eyeRoot.position.y = 0.005 + dizzyW * 0.012 * Math.cos(dT * 5.2);
   }
 
   /** Pose for the parametric styles (Natural, Bouncy, Servo) into poseA. */

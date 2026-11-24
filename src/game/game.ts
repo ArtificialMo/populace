@@ -1,4 +1,5 @@
 import { WebGPUEngine } from "@babylonjs/core/Engines/webgpuEngine";
+import { animation as animTuning } from "../config/tuning.ts";
 import { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { simulation } from "../config/tuning.ts";
@@ -20,6 +21,8 @@ import { createRobot, type RobotRig } from "../robot/robotModel.ts";
 import { addRimLine } from "../render/rimLight.ts";
 import { addRobotShading } from "../render/robotShading.ts";
 import { createGlints, type Glints } from "../render/glint.ts";
+import { createGroundFx, type GroundFx } from "../render/groundFx.ts";
+import { groundFx as groundFxConfig } from "../config/graphics.ts";
 import { glint as glintConfig } from "../config/graphics.ts";
 import { sunDirection } from "../render/environment.ts";
 import { RobotAnimator } from "../robot/robotAnimator.ts";
@@ -71,8 +74,15 @@ export class Game {
   private prev = { x: 0, y: 0, z: 0, yaw: 0 };
   private time = 0;
   private frames = 0;
+  /** Dizzy easter egg: recent camera yaw samples (time, unwrapped yaw). */
+  private spinLog: Array<[number, number]> = [];
+  private spinYaw = 0;
+  private lastCamYaw: number | null = null;
+  private dizzyCooldown = 0;
   /** Sun glint sprite on the robot's head (see render/glint.ts). */
   glint: Glints | null = null;
+  /** Footprints, dust and leaves (see render/groundFx.ts). */
+  groundFx: GroundFx | null = null;
   private cpuMs = 0;
   private landedAccum = 0;
   private jumpedAccum = false;
@@ -117,6 +127,11 @@ export class Game {
     this.camera = new FollowCamera(scene, 0);
     this.camera.snap(this.followTarget());
     this.glint = glintConfig.enabled ? createGlints(scene, this.camera.camera, this.robot.head, this.robot.root, sunDirection()) : null;
+    if (groundFxConfig.enabled[opts.quality]) {
+      const fx = createGroundFx(scene, this.camera.camera, this.robot.root, [this.robot.legs[0].ankle, this.robot.legs[1].ankle], opts.quality);
+      this.groundFx = fx;
+      this.animator.onStep = (leg, w) => fx.step(leg, w);
+    }
     const rm = this.robot.materials;
     addRobotShading([rm.shell, rm.accent, rm.joint, rm.visor]);
     addRimLine([rm.shell, rm.accent, rm.joint, rm.visor], sunDirection());
@@ -264,10 +279,31 @@ export class Game {
     ft.y = ry;
     ft.z = rz;
     this.camera.update(input, ft, dt);
+    this.checkDizzy(dt);
     this.env.follow(rx, ry, rz, 0);
+    if (this.groundFx) {
+      if (this.landedAccum > 0.5) this.groundFx.land(this.landedAccum);
+      this.groundFx.update(dt);
+    }
 
     for (const f of this.onFrame) f(dt);
     this.cpuMs = lerp(this.cpuMs, performance.now() - t0, 0.05);
+  }
+
+  /** Easter egg: spin the camera round him fast (A.dizzyTurns turns in A.dizzyWindow s) to make him dizzy. */
+  private checkDizzy(dt: number): void {
+    const y = this.camera.yaw;
+    if (this.lastCamYaw !== null) this.spinYaw += Math.atan2(Math.sin(y - this.lastCamYaw), Math.cos(y - this.lastCamYaw));
+    this.lastCamYaw = y;
+    this.dizzyCooldown = Math.max(0, this.dizzyCooldown - dt);
+    this.spinLog.push([this.time, this.spinYaw]);
+    while (this.spinLog.length && this.time - this.spinLog[0]![0] > animTuning.dizzyWindow) this.spinLog.shift();
+    const oldest = this.spinLog[0]![1];
+    if (this.dizzyCooldown === 0 && Math.abs(this.spinYaw - oldest) >= animTuning.dizzyTurns * Math.PI * 2) {
+      this.animator.dizzy();
+      this.dizzyCooldown = animTuning.dizzyCooldown;
+      this.spinLog.length = 0;
+    }
   }
 
   stats(): FrameStats {
