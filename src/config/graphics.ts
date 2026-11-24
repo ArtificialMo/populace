@@ -12,7 +12,7 @@ export const palette = {
   fog: [0.92, 0.78, 0.66],
   sunColor: [1.0, 0.86, 0.7],
   /** Floor base coat colour: dark gunmetal (for a metallic base this is its reflectance tint). */
-  ground: [0.085, 0.08, 0.078],
+  ground: [0.15, 0.14, 0.135],
   groundLine: [0.42, 0.33, 0.27],
   hemiSky: [0.55, 0.66, 0.92],
   hemiGround: [0.8, 0.6, 0.45],
@@ -99,7 +99,7 @@ export const floor = {
    * Car-paint finish: metallic, semi-gloss base coat (soft reflections) under a
    * mirror clear coat (sharp reflections). See `coat` below.
    */
-  tileRoughness: 0.34,
+  tileRoughness: 0.22,
   tileMetallic: 0.9,
   /** Lacquered finish: dielectric reflectance multiplier (1 = 4% F0, 4.5 ≈ 18%). Makes the floor mirror the robot. */
   reflectanceFactor: 1,
@@ -107,14 +107,14 @@ export const floor = {
   lineRoughness: 0.82,
   lineMetallic: 0,
   /** Albedo of the strips (linear RGB). */
-  lineColor: [0.97, 0.9, 0.8],
+  lineColor: [0.36, 0.33, 0.3],
   /** Faint self-illumination so the strips stay luminous inside shadows (linear RGB). */
-  lineGlow: [0.11, 0.085, 0.06],
+  lineGlow: [0.025, 0.02, 0.015],
   /** Line widths in texture pixels (512 px per tile → 128 px per metre). */
-  minorLineWidth: 3,
-  majorLineWidth: 6,
+  minorLineWidth: 1.5,
+  majorLineWidth: 2.5,
   /** Sky (IBL) reflection on the floor. Low so grazing-angle Fresnel doesn't wash the dark floor out. */
-  environmentIntensity: 0.42,
+  environmentIntensity: 0.62,
   /**
    * Top layer: clear lacquer coat (Babylon PBR clear coat) giving the sharp mirror
    * reflection over the glossy base. Two layers = crisp reflection with a soft glow beneath.
@@ -125,7 +125,7 @@ export const floor = {
    * `bump` scales the normal map; `lineHeight` is the bead height used to generate it.
    */
   bump: 1,
-  lineHeight: 2.2,
+  lineHeight: 1.2,
 } as const;
 
 /**
@@ -144,7 +144,7 @@ export const reflections = {
    * smears across the floor/sky depth edge and draws a visible line on the horizon.
    */
   blurDispersionStrength: { low: 0, medium: 0, high: 0 },
-  strength: 3.2,
+  strength: 4.5,
   /** Fresnel boost at grazing angles. Off: it washed the dark floor out to sky colour. */
   useFresnel: false,
   /** World-space ray length. m */
