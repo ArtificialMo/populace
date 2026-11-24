@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, chromium } from "@playwright/test";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { WEBGPU_ARGS } from "./scripts/lib/browser.ts";
@@ -6,9 +6,16 @@ import { WEBGPU_ARGS } from "./scripts/lib/browser.ts";
 // Same WebGPU/SwiftShader setup as scripts/lib/browser.ts (see comments there).
 const fallback = "/opt/pw-browsers/chromium";
 const executablePath = process.env.CHROMIUM_PATH || (existsSync(fallback) ? fallback : undefined);
-if (process.platform === "linux" && executablePath && !process.env.VK_ICD_FILENAMES) {
-  const icd = join(dirname(realpathSync(executablePath)), "vk_swiftshader_icd.json");
-  if (existsSync(icd)) process.env.VK_ICD_FILENAMES = icd;
+if (process.platform === "linux" && !process.env.VK_ICD_FILENAMES) {
+  // Use Chromium's bundled SwiftShader ICD (preinstalled build or Playwright's own download,
+  // e.g. on GitHub's ubuntu runners). Without it the GPU process crash-loops and WebGPU never starts.
+  try {
+    const exe = executablePath ?? chromium.executablePath();
+    const icd = join(dirname(realpathSync(exe)), "vk_swiftshader_icd.json");
+    if (existsSync(icd)) process.env.VK_ICD_FILENAMES = icd;
+  } catch {
+    /* fall back to the system Vulkan loader */
+  }
 }
 const PORT = Number(process.env.E2E_PORT ?? 4174);
 
