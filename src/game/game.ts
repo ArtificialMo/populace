@@ -64,6 +64,8 @@ export class Game {
   readonly touch: TouchSource;
   /** SSR pipeline when enabled (see render/reflections.ts). */
   ssr: { isEnabled?: boolean; dispose(): void } | null = null;
+  /** Camera motion blur when enabled (see render/motionBlur.ts). */
+  motionBlur: { dispose(): void } | null = null;
   private readonly reflectionsReady: Promise<void>;
   private readonly clock = new FixedClock(simulation.tickRate, simulation.maxTicksPerFrame);
   private prev = { x: 0, y: 0, z: 0, yaw: 0 };
@@ -125,8 +127,14 @@ export class Game {
         ? import("../render/reflections.ts").then(({ createReflections }) => {
             const samples = (opts.mobile ? perfConfig.msaaSamples.mobile : perfConfig.msaaSamples.desktop) > 1 ? 4 : 1;
             this.ssr = createReflections(scene, this.camera.camera, opts.quality, this.env.environmentTexture, samples);
+            // Camera motion blur shares SSR's geometry buffer, so it lives and dies with SSR.
+            void import("../render/motionBlur.ts").then(({ createMotionBlur }) => {
+              this.motionBlur = this.ssr ? createMotionBlur(scene, this.camera.camera, opts.quality) : null;
+            });
             this.resolution.onStruggling = () => {
               console.info("[game] frame budget exceeded at minimum resolution: disabling screen-space reflections");
+              this.motionBlur?.dispose();
+              this.motionBlur = null;
               this.ssr?.dispose();
               this.ssr = null;
             };
