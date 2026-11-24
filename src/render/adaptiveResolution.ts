@@ -38,6 +38,13 @@ export class AdaptiveResolution {
     this.engine.setHardwareScalingLevel(1 / this.pixelRatio);
   }
 
+  /** Allow onStruggling to fire again (after shedding one effect, check whether that was enough). */
+  rearmStruggle(): void {
+    this.struggleReported = false;
+    this.deltas.length = 0;
+    this.elapsed = 0;
+  }
+
   setScale(s: number): void {
     this.scale = clamp(s, P.minRenderScale, P.maxRenderScale);
     this.apply();

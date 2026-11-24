@@ -237,16 +237,16 @@ export const robotShading = {
 
 /**
  * CAMERA MOTION BLUR (src/render/motionBlur.ts): screen-based, camera motion only.
- * Runs where SSR already renders the geometry buffer (medium/high); off while the camera rests.
+ * Runs where SSR already renders the prepass (medium/high); strength eases to 0 while the camera rests.
  */
 export const motionBlur = {
   enabled: { low: false, medium: true, high: true },
   /** Shutter: 1 = blur across a full frame of motion; lower = shorter streaks. */
-  strength: 0.55,
+  strength: 1.0,
   samples: { low: 6, medium: 8, high: 12 },
   /** Below these the camera counts as still and the effect is switched off. rad/s, m/s */
   minTurnRate: 0.25,
   minSpeed: 0.6,
-  /** Milliseconds of stillness before switching off (hysteresis). */
+  /** Fade-out time once the camera rests. ms */
   settleMs: 150,
 } as const;

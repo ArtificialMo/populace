@@ -124,17 +124,23 @@ export class Game {
     // Screen-space reflections are loaded on demand so tiers without SSR never download it.
     this.reflectionsReady =
       (opts.reflections ?? reflectionConfig.enabled[opts.quality])
-        ? import("../render/reflections.ts").then(({ createReflections }) => {
+        ? import("../render/reflections.ts").then(async ({ createReflections }) => {
             const samples = (opts.mobile ? perfConfig.msaaSamples.mobile : perfConfig.msaaSamples.desktop) > 1 ? 4 : 1;
             this.ssr = createReflections(scene, this.camera.camera, opts.quality, this.env.environmentTexture, samples);
-            // Camera motion blur shares SSR's geometry buffer, so it lives and dies with SSR.
-            void import("../render/motionBlur.ts").then(({ createMotionBlur }) => {
-              this.motionBlur = this.ssr ? createMotionBlur(scene, this.camera.camera, opts.quality) : null;
-            });
+            // Camera motion blur shares SSR's prepass depth. Created (and compiled) before the game
+            // reports ready, placed after SSR, and never detached (no post-process chain churn).
+            const { createMotionBlur } = await import("../render/motionBlur.ts");
+            this.motionBlur = createMotionBlur(scene, this.camera.camera, opts.quality);
+            // Shed gracefully: first the blur; SSR only if frames are still too slow afterwards.
             this.resolution.onStruggling = () => {
+              if (this.motionBlur) {
+                console.info("[game] frame budget exceeded at minimum resolution: disabling motion blur");
+                this.motionBlur.dispose();
+                this.motionBlur = null;
+                this.resolution.rearmStruggle();
+                return;
+              }
               console.info("[game] frame budget exceeded at minimum resolution: disabling screen-space reflections");
-              this.motionBlur?.dispose();
-              this.motionBlur = null;
               this.ssr?.dispose();
               this.ssr = null;
             };

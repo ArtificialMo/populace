@@ -9,8 +9,9 @@ import { motionBlur as M, type QualityTier } from "../config/graphics.ts";
  * depth in the prepass (shared with SSR, so no extra scene pass) and the previous
  * frame's view-projection. Only camera motion blurs, not the robot's own animation.
  *
- * Cost control: the post-process is detached from the camera while the view is (nearly)
- * still, so a resting camera costs nothing; a short settle time avoids flicker.
+ * It stays attached permanently in a fixed slot after SSR: detaching/re-attaching rebuilt the
+ * post-process chain and prepass (hitches that could make adaptive quality shed SSR). When the
+ * camera rests the strength eases to 0, so a still frame is unblurred.
  */
 export function createMotionBlur(scene: Scene, camera: TargetCamera, quality: QualityTier): { dispose(): void } | null {
   if (!M.enabled[quality]) return null;
@@ -20,13 +21,14 @@ export function createMotionBlur(scene: Scene, camera: TargetCamera, quality: Qu
   pp.motionStrength = M.strength;
   pp.motionBlurSamples = M.samples[quality];
 
-  let attached = true;
-  let slot = -1;
-  let stillSince = performance.now();
+  // Stays attached in a fixed slot after SSR (re-attaching churns the chain and the prepass).
+  // When the camera rests, the strength eases to 0 instead.
   let lastT = performance.now();
+  let strength = 0;
   const prevPos = camera.globalPosition.clone();
   const prevFwd = camera.getDirection(Vector3.Forward()).clone();
   const fwd = new Vector3();
+  pp.motionStrength = 0;
   const obs = scene.onBeforeRenderObservable.add(() => {
     const now = performance.now();
     const dt = Math.max((now - lastT) / 1000, 1e-3);
@@ -37,17 +39,11 @@ export function createMotionBlur(scene: Scene, camera: TargetCamera, quality: Qu
     prevFwd.copyFrom(fwd);
     prevPos.copyFrom(camera.globalPosition);
     const moving = turn > M.minTurnRate || move > M.minSpeed;
-    if (moving) stillSince = now;
-    if (moving && !attached) {
-      // Re-attach into the slot it left (attachPostProcess fills a null slot), so the
-      // camera's post-process list never grows as the blur toggles.
-      camera.attachPostProcess(pp, slot);
-      attached = true;
-    } else if (!moving && attached && now - stillSince > M.settleMs) {
-      slot = camera._postProcesses.indexOf(pp);
-      camera.detachPostProcess(pp);
-      attached = false;
-    }
+    // Fade in fast, out over settleMs, so blur never pops.
+    const target = moving ? M.strength : 0;
+    const rate = moving ? 1 / 0.05 : 1000 / M.settleMs;
+    strength += Math.sign(target - strength) * Math.min(Math.abs(target - strength), rate * dt * M.strength);
+    pp.motionStrength = strength;
   });
   return {
     dispose() {
