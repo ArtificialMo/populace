@@ -6,7 +6,7 @@ import { WEBGPU_ARGS } from "./scripts/lib/browser.ts";
 // Same WebGPU/SwiftShader setup as scripts/lib/browser.ts (see comments there).
 const fallback = "/opt/pw-browsers/chromium";
 const executablePath = process.env.CHROMIUM_PATH || (existsSync(fallback) ? fallback : undefined);
-if (executablePath && !process.env.VK_ICD_FILENAMES) {
+if (process.platform === "linux" && executablePath && !process.env.VK_ICD_FILENAMES) {
   const icd = join(dirname(realpathSync(executablePath)), "vk_swiftshader_icd.json");
   if (existsSync(icd)) process.env.VK_ICD_FILENAMES = icd;
 }

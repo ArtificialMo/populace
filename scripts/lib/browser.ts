@@ -6,14 +6,22 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { chromium, type Browser, type BrowserContextOptions } from "playwright";
 
-export const WEBGPU_ARGS = [
-  "--enable-unsafe-webgpu",
-  "--enable-features=Vulkan",
-  "--use-angle=vulkan",
-  "--use-vulkan=swiftshader",
-  "--enable-unsafe-swiftshader",
-  "--ignore-gpu-blocklist",
-];
+/** Linux (CI containers, no GPU): force WebGPU through SwiftShader on Vulkan. */
+export const IS_LINUX = process.platform === "linux";
+/**
+ * Elsewhere (Windows/macOS dev machines) use the real GPU: the SwiftShader/Vulkan
+ * flags break adapter creation there ("No available adapters").
+ */
+export const WEBGPU_ARGS = IS_LINUX
+  ? [
+      "--enable-unsafe-webgpu",
+      "--enable-features=Vulkan",
+      "--use-angle=vulkan",
+      "--use-vulkan=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--ignore-gpu-blocklist",
+    ]
+  : ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"];
 
 export async function launch(headless = true): Promise<Browser> {
   // CHROMIUM_PATH overrides; otherwise use a preinstalled Chromium when present (sandboxed dev containers).
@@ -24,7 +32,7 @@ export async function launch(headless = true): Promise<Browser> {
   // restarts in a loop and every WebGPU canvas loses its device.
   const env: Record<string, string> = { ...(process.env as Record<string, string>) };
   const exe = executablePath ?? chromium.executablePath();
-  try {
+  if (IS_LINUX) try {
     const icd = join(dirname(realpathSync(exe)), "vk_swiftshader_icd.json");
     if (!env.VK_ICD_FILENAMES && existsSync(icd)) env.VK_ICD_FILENAMES = icd;
   } catch {
