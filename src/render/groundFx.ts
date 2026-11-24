@@ -130,7 +130,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     d.life = G.dust.life * (0.7 + rand() * 0.6);
     d.size = size;
     // Smoke billows: puffs grow 3-4x so neighbours overlap and merge into one body.
-    d.grow = size * (2.4 + rand() * 1.4);
+    d.grow = size * (1.4 + rand() * 0.9);
     d.seed = [rand(), rand(), rand()];
   };
 
@@ -180,7 +180,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         const lop = 1 + bias * Math.cos(a - biasA);
         const sp = (0.3 + 0.8 * k) * spread * lop * (0.55 + rand() * 0.6);
         const r0 = 0.08 + rand() * 0.08;
-        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.1 + rand() * 0.25, (0.17 + 0.1 * k) * (0.75 + rand() * 0.5));
+        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.1 + rand() * 0.25, (0.13 + 0.08 * k) * (0.75 + rand() * 0.5));
       }
     },
     update(dt) {
