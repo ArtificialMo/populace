@@ -113,14 +113,19 @@ export const animation = {
   landingDropPerSpeed: 0.022,
   maxLandingDrop: 0.2,
   /** Jump brace: how far the hips dip, how much the trunk leans and the arms swing back. m / rad */
-  jumpSquatDepth: 0.05,
+  jumpSquatDepth: 0.075,
   jumpSquatLean: 0.14,
   jumpSquatArms: 0.55,
   /** Landing crouch: depth per m/s of impact speed, clamped; total duration. m / s */
-  landCrouchPerSpeed: 0.008,
-  landCrouchMin: 0.02,
-  landCrouchMax: 0.085,
-  landCrouchTime: 0.38,
+  landCrouchPerSpeed: 0.016,
+  landCrouchMin: 0.035,
+  landCrouchMax: 0.15,
+  landCrouchTime: 0.6,
+  /** Landing stumble: forward pitch and sideways stagger kicks (springs overshoot and settle). rad/s per unit impact */
+  landStumblePitch: 3.2,
+  landStumbleRoll: 1.8,
+  /** Arm follow-through on landing: arms fling forward/out, overshoot, settle. */
+  landArmFling: 7,
   /** Seconds standing still before the robot looks at the camera. */
   idleLookAtCameraDelay: 2.8,
   /** Average seconds between blinks. */

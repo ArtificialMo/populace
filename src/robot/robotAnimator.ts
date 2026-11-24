@@ -79,6 +79,10 @@ export class RobotAnimator {
   private readonly brace = new Spring(0, 9, 1);
   private landT = -1;
   private landDepth = 0;
+  /** Landing stumble (trunk pitch / stagger) and arm follow-through: underdamped springs. */
+  private readonly stumblePitch = new Spring(0, 1.9, 0.32);
+  private readonly stumbleRoll = new Spring(0, 2.1, 0.3);
+  private readonly armFling = new Spring(0, 2.4, 0.28);
 
   private readonly rig: RobotRig;
   constructor(rig: RobotRig) {
@@ -128,6 +132,11 @@ export class RobotAnimator {
       // Landing crouch: compress quickly (depth from impact speed), hold, recover.
       this.landT = 0;
       this.landDepth = clamp(s.landed * A.landCrouchPerSpeed, A.landCrouchMin, A.landCrouchMax);
+      // Stumble: pitch forward (overshoots and catches), stagger to a random side; arms fling.
+      const impact = this.landDepth / A.landCrouchMax;
+      this.stumblePitch.impulse(A.landStumblePitch * impact);
+      this.stumbleRoll.impulse((this.rand() < 0.5 ? -1 : 1) * A.landStumbleRoll * impact * (0.6 + 0.4 * this.rand()));
+      this.armFling.impulse(A.landArmFling * impact);
       this.stretch.impulse(-1.4 - 2.5 * k);
       this.headPitch.impulse(1.5 + 4 * k);
       this.antPitch.impulse(-6 - 10 * k);
@@ -182,11 +191,15 @@ export class RobotAnimator {
     let landAmt = 0;
     if (this.landT >= 0) {
       this.landT += dt;
-      landAmt = smoothstep(0, 0.05, this.landT) * (1 - smoothstep(0.09, A.landCrouchTime, this.landT));
+      // Fast compression, hold in the squat, then a slower recovery (still fully steerable).
+      landAmt = smoothstep(0, 0.06, this.landT) * (1 - smoothstep(0.18, A.landCrouchTime, this.landT));
       if (this.landT > A.landCrouchTime) this.landT = -1;
     }
     const crouchDrop = -Math.min(A.maxLandingDrop, braceAmt * A.jumpSquatDepth + landAmt * this.landDepth);
-    const crouchLean = braceAmt * A.jumpSquatLean + landAmt * (this.landDepth / A.landCrouchMax) * 0.18;
+    const stumbleP = this.stumblePitch.update(0, dt);
+    const stumbleR = this.stumbleRoll.update(0, dt);
+    const fling = this.armFling.update(0, dt);
+    const crouchLean = braceAmt * A.jumpSquatLean + landAmt * (this.landDepth / A.landCrouchMax) * 0.3 + stumbleP;
 
     // ---- Pelvis ----
     const hipDrop = clamp(this.hipDrop.update(0, dt), -A.maxLandingDrop, 0.08) + crouchDrop;
@@ -199,7 +212,8 @@ export class RobotAnimator {
 
     // ---- Spine ----
     const st = this.stretch.update(0, dt);
-    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean, pose.spineYaw, pose.spineRoll + bank * 0.25);
+    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean, pose.spineYaw, pose.spineRoll + bank * 0.25 + stumbleR);
+    r.pelvis.rotation.z += stumbleR * 0.4;
     const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
     const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
     r.spine.scaling.set(sxz, sy, sxz);
@@ -230,11 +244,14 @@ export class RobotAnimator {
       // In the air: arms up and out, flailing a little on the way down.
       const flail = s.vy < 0 ? Math.sin(t * 22 + sideSign) * 0.12 : 0;
       // Brace: arms swing back ready to throw up; landing: arms dip forward a little.
-      const crouchArms = braceAmt * A.jumpSquatArms - landAmt * 0.25;
+      // Landing follow-through: arms fling forward and out, overshoot back, settle; the
+      // stagger throws the arms out on the side the body tips toward (balance).
+      const crouchArms = braceAmt * A.jumpSquatArms - landAmt * 0.25 - fling * 0.9;
+      const balance = Math.max(0, -stumbleR * sideSign) * 1.6;
       arm.shoulder.rotation.x = lerp(a.pitch + lean * 0.3 + idleSway + crouchArms, -0.7 + flail, airW);
-      arm.shoulder.rotation.z = lerp(a.spread + sideSign * idleW * 0.03, sideSign * (1.05 + flail), airW);
+      arm.shoulder.rotation.z = lerp(a.spread + sideSign * (idleW * 0.03 + Math.abs(fling) * 0.35 + balance), sideSign * (1.05 + flail), airW);
       arm.shoulder.rotation.y = lerp(a.cross, 0, airW);
-      arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * wParam, -0.55, airW);
+      arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * wParam - Math.abs(fling) * 0.5, -0.55, airW);
       arm.hand.rotation.x = -0.15;
     }
 
