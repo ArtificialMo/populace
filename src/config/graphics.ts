@@ -196,3 +196,22 @@ export const glint = {
   rotation: 0.3,
   spin: 0.15,
 } as const;
+
+/**
+ * ROBOT SHADING (src/render/robotShading.ts): colour grade + fake ambient occlusion on the robot.
+ * Grade: warm earthy bounce on down-facing surfaces, cool sky tint on up-facing ones.
+ * AO: undersides and parts near the floor darken a little.
+ */
+export const robotShading = {
+  /** Multipliers blended by facing (display space). */
+  warm: [1.1, 0.93, 0.78],
+  cool: [0.9, 0.97, 1.1],
+  /** Sideways surfaces stay neutral; higher falloff = tint only on surfaces facing straight up/down. */
+  gradeFalloff: 0.8,
+  gradeStrength: 1,
+  /** Darkening of undersides and of parts within `groundRange` metres of the floor. */
+  underAO: 0.22,
+  groundAO: 0.22,
+  groundRange: 0.4,
+  minAO: 0.6,
+} as const;

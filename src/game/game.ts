@@ -18,6 +18,7 @@ import { AdaptiveResolution } from "../render/adaptiveResolution.ts";
 import { reflections as reflectionConfig } from "../config/graphics.ts";
 import { createRobot, type RobotRig } from "../robot/robotModel.ts";
 import { addRimLine } from "../render/rimLight.ts";
+import { addRobotShading } from "../render/robotShading.ts";
 import { createGlints, type Glints } from "../render/glint.ts";
 import { glint as glintConfig } from "../config/graphics.ts";
 import { sunDirection } from "../render/environment.ts";
@@ -115,6 +116,7 @@ export class Game {
     this.camera.snap(this.followTarget());
     this.glint = glintConfig.enabled ? createGlints(scene, this.camera.camera, this.robot.head, this.robot.root, sunDirection()) : null;
     const rm = this.robot.materials;
+    addRobotShading([rm.shell, rm.accent, rm.joint, rm.visor]);
     addRimLine([rm.shell, rm.accent, rm.joint, rm.visor], sunDirection());
 
     // Screen-space reflections are loaded on demand so tiers without SSR never download it.
