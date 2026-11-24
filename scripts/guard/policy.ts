@@ -29,7 +29,7 @@ const { values } = parseArgs({
 const REPO = values.repo!;
 // Limits come from the trusted checkout running this script, never from the candidate.
 const cfg = loadConfig();
-const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO, encoding: "utf8" });
+const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 const errors: string[] = [];
 const fail = (m: string) => errors.push(m);
 
