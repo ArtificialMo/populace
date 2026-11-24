@@ -131,7 +131,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     d.life = G.dust.life * (0.7 + rand() * 0.6);
     d.size = size;
     // Smoke billows: puffs grow 3-4x so neighbours overlap and merge into one body.
-    d.grow = size * (1.4 + rand() * 0.9);
+    d.grow = size * (0.5 + rand() * 0.4);
     d.seed = [rand(), rand(), rand()];
   };
 
@@ -160,28 +160,22 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       // Running: a little dust trail kicked backward and up from the pushing-off foot.
       if (run > G.dust.trailRun) {
         const back = robot.rotation.y + Math.PI;
-        const n = 2 + Math.round(rand() * 2 * run);
-        for (let k = 0; k < n; k++) {
-          const a = back + (rand() - 0.5) * 0.9;
-          const sp = (0.2 + rand() * 0.35) * run;
-          puff(fp.x, fp.z, Math.cos(a) * sp, Math.sin(a) * sp, 0.08 + rand() * 0.15, 0.09 + rand() * 0.05 * run);
-        }
-      } else if (weight > 0.75) puff(fp.x, fp.z, (rand() - 0.5) * 0.2, (rand() - 0.5) * 0.2, 0.15, 0.08);
+        // One solid puff per running step, kicked backward from the foot.
+        const a = back + (rand() - 0.5) * 0.6;
+        const sp = (0.15 + rand() * 0.25) * run;
+        puff(fp.x, fp.z, Math.cos(a) * sp, Math.sin(a) * sp, 0.1 + rand() * 0.15, 0.14 + rand() * 0.06 * run);
+      }
     },
     land(impact) {
       const k = Math.min(1, impact / 10);
-      // Every landing disperses differently: count, spread, speed, a lopsided bias, per-puff jitter.
-      const n = Math.round((6 + 6 * k) * (0.75 + rand() * 0.5));
-      const spread = 0.7 + rand() * 0.6;
-      const biasA = rand() * Math.PI * 2;
-      const bias = rand() * 0.6;
+      // A few big solid puffs around the feet; every landing is a little different.
+      const n = 2 + Math.round(rand() * (1 + k));
       const phase = rand() * Math.PI * 2;
       for (let i = 0; i < n; i++) {
-        const a = phase + (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.9;
-        const lop = 1 + bias * Math.cos(a - biasA);
-        const sp = (0.3 + 0.8 * k) * spread * lop * (0.55 + rand() * 0.6);
-        const r0 = 0.08 + rand() * 0.08;
-        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.1 + rand() * 0.25, (0.13 + 0.08 * k) * (0.75 + rand() * 0.5));
+        const a = phase + (i / n) * Math.PI * 2 + (rand() - 0.5) * 1.2;
+        const sp = (0.25 + 0.5 * k) * (0.6 + rand() * 0.6);
+        const r0 = 0.1 + rand() * 0.06;
+        puff(robot.position.x + Math.cos(a) * r0, robot.position.z + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, 0.05 + rand() * 0.15, (0.2 + 0.1 * k) * (0.8 + rand() * 0.4));
       }
     },
     update(dt) {

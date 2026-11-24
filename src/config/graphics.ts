@@ -269,7 +269,7 @@ export const groundFx = {
     trailRun: 0.4,
     /** Volumetric look: sun-lit and self-shadowed colours, density, floor shadow strength. */
     lit: [1.12, 1.12, 1.1],
-    shade: [0.8, 0.83, 0.9],
+    shade: [0.8, 0.78, 0.78],
     /** (Unused by the opaque puffball shader; kept for compatibility.) */
     density: 1,
     shadow: 0.22,

@@ -1,12 +1,11 @@
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
-import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 
 /**
- * Cartoon dust puffballs (WGSL): sphere-traced signed distance fields (smooth union of spheres). Each puff is a thin instance whose matrix holds only its
+ * Cartoon dust puffs (WGSL): opaque, sphere-traced SDF (two merged blobs) that write real depth. Each puff is a thin instance whose matrix holds only its
  * centre and radius (uniform scale). The vertex shader turns the unit quad into a camera-facing
  * square bounding that sphere; the fragment shader ray-marches soft fbm density through it,
  * with a short light march toward the sun for self-shadowing (dark cores, bright rims, like the
@@ -54,26 +53,21 @@ uniform density : f32;
 
 fn h1(n : f32) -> f32 { return fract(sin(n) * 43758.5453); }
 
-// Polynomial smooth minimum: merges the blobs into one soft-cornered puff.
 fn smin(a : f32, b : f32, k : f32) -> f32 {
   let h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
   return mix(b, a, h) - k * h * (1.0 - h);
 }
 
-// Signed distance to a cartoon puffball: a smooth union of 5 spheres (puff-local units).
-// Life: pops in and swells, blobs drift apart a little, then shrink away.
+// One solid puff: a big blob merged with one smaller blob (puff-local units, fits the unit sphere).
+// Life: pops in, swells, then shrinks smoothly to nothing as one piece.
 fn sdf(q : vec3<f32>, seed : f32, age : f32) -> f32 {
-  let born = smoothstep(0.0, 0.08, age);
-  let shrink = 1.0 - smoothstep(0.35, 1.0, age);
-  var d = 1e3;
-  for (var k = 0; k < 5; k++) {
-    let fk = f32(k);
-    let dir = normalize(vec3<f32>(h1(seed + fk * 7.1) - 0.5, (h1(seed + fk * 3.7) - 0.5) * 0.7 + 0.12, h1(seed + fk * 5.3) - 0.5) + vec3<f32>(1e-4));
-    let c = dir * select(0.3, 0.0, k == 0) * (1.0 + age * 0.5);
-    let r = mix(0.26, 0.36, h1(seed + fk * 9.7)) * select(1.0, 1.2, k == 0) * born * shrink;
-    d = smin(d, length(q - c) - r, 0.12 * (0.4 + 0.6 * shrink));
-  }
-  return d;
+  let s = smoothstep(0.0, 0.1, age) * (1.0 - smoothstep(0.3, 1.0, age));
+  let dir = normalize(vec3<f32>(h1(seed) - 0.5, h1(seed + 3.1) * 0.4 + 0.1, h1(seed + 7.7) - 0.5) + vec3<f32>(1e-4));
+  let r0 = 0.58 * s;
+  let r1 = mix(0.3, 0.42, h1(seed + 11.3)) * s;
+  let a = length(q + dir * 0.12) - r0;
+  let b = length(q - dir * 0.36) - r1;
+  return smin(a, b, 0.18 * max(s, 0.05));
 }
 
 fn sdfNormal(p : vec3<f32>, seed : f32, age : f32) -> vec3<f32> {
@@ -86,8 +80,6 @@ fn sdfNormal(p : vec3<f32>, seed : f32, age : f32) -> vec3<f32> {
 @fragment
 fn main(input : FragmentInputs) -> FragmentOutputs {
   let R = fragmentInputs.vRadius;
-  // Pixel footprint in puff units (computed before any discard: uniform control flow).
-  let px = length(fwidth(fragmentInputs.vWorld)) / max(R, 1e-4);
   let ro = (uniforms.cameraPosition - fragmentInputs.vCenter) / R;
   let rd = normalize(fragmentInputs.vWorld - uniforms.cameraPosition);
   let b = dot(ro, rd);
@@ -98,28 +90,22 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
   let t1 = -b + sq;
   let seed = fragmentInputs.vData.r * 97.0 + fragmentInputs.vData.g * 13.0;
   let age = fragmentInputs.vData.b;
-  // Sphere tracing: converges exactly on the surface (stable frame to frame, no flicker).
+  // Sphere tracing: exact, stable surface (no flicker).
   var t = max(-b - sq, 0.0);
-  var minD = 1e3;
-  var minT = t;
   var hit = false;
-  for (var i = 0; i < 40; i++) {
+  for (var i = 0; i < 48; i++) {
     let d = sdf(ro + rd * t, seed, age);
-    if (d < minD) { minD = d; minT = t; }
-    if (d < 0.0015) { hit = true; break; }
-    t += max(d, 0.004);
+    if (d < 0.001) { hit = true; break; }
+    t += d;
     if (t > t1) { break; }
   }
-  // Opaque: coverage only for the antialiased silhouette (1-2 px), nothing see-through.
-  let cover = select(1.0 - smoothstep(0.0, px * 1.5, minD), 1.0, hit);
-  let alpha = cover;
-  if (alpha < 0.003) { discard; }
-  let p = ro + rd * select(minT, t, hit);
+  if (!hit) { discard; }
+  let p = ro + rd * t;
   let n = sdfNormal(p, seed, age);
   let L = normalize(uniforms.sunDir);
-  // Soft self-shadow: short SDF march toward the sun (blobs shade each other).
+  // Soft self-shadow toward the sun.
   var sh = 1.0;
-  var st = 0.03;
+  var st = 0.04;
   for (var i = 0; i < 10; i++) {
     let d = sdf(p + L * st, seed, age);
     sh = min(sh, 8.0 * d / st);
@@ -127,16 +113,17 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
     if (sh < 0.01 || st > 1.5) { break; }
   }
   sh = clamp(sh, 0.0, 1.0);
-  // Ambient occlusion from the SDF: creases between blobs darken.
-  let ao = clamp(0.45 + 0.55 * (sdf(p + n * 0.08, seed, age) / 0.08) * 0.6 + 0.4 * sdf(p + n * 0.2, seed, age) / 0.2, 0.0, 1.0);
-  // Matte, cotton-like shading: wrapped diffuse sun x shadow, cool sky fill, warm floor bounce.
-  let diff = smoothstep(-0.25, 0.9, dot(n, L)) * mix(0.6, 1.0, sh);
+  let ao = clamp(0.5 + 0.5 * sdf(p + n * 0.15, seed, age) / 0.15, 0.0, 1.0);
+  // Solid, matte, bright: wrapped sun light, light cool shade, warm floor bounce, soft crease AO.
+  let diff = smoothstep(-0.3, 0.9, dot(n, L)) * mix(0.6, 1.0, sh);
   var col = mix(uniforms.shadeColor, uniforms.litColor, diff);
   col += vec3<f32>(0.05, 0.035, 0.02) * clamp(-n.y, 0.0, 1.0);
   col *= mix(0.86, 1.0, ao);
-  let fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 2.0);
-  col = mix(col, mix(col, uniforms.litColor, 0.25), fresnel * 0.4 * diff);
-  fragmentOutputs.color = vec4<f32>(col * alpha, alpha);
+  // Real depth of the SDF surface: solid intersections with the robot and other puffs.
+  let world = fragmentInputs.vCenter + p * R;
+  let clip = uniforms.viewProjection * vec4<f32>(world, 1.0);
+  fragmentOutputs.fragDepth = clip.z / clip.w;
+  fragmentOutputs.color = vec4<f32>(col, 1.0);
 }
 `;
 
@@ -150,11 +137,9 @@ export function createDustMaterial(scene: Scene, sunDir: Vector3, lit: readonly 
       attributes: ["position"],
       uniforms: ["viewProjection", "view", "cameraPosition", "sunDir", "litColor", "shadeColor", "density"],
       shaderLanguage: ShaderLanguage.WGSL,
-      needAlphaBlending: true,
     },
   );
-  mat.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
-  mat.disableDepthWrite = true;
+  // Opaque geometry: no blending, writes real depth (no sorting, no see-through, no flicker).
   mat.backFaceCulling = false;
   mat.setVector3("sunDir", sunDir);
   mat.setColor3("litColor", new Color3(lit[0], lit[1], lit[2]));
