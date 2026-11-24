@@ -267,7 +267,8 @@ export const groundFx = {
     /** Volumetric look: sun-lit and self-shadowed colours, density, floor shadow strength. */
     lit: [1.0, 0.96, 0.9],
     shade: [0.56, 0.58, 0.66],
-    density: 7,
+    /** Overall puff opacity (semi-opaque: solid, but not a hard sticker). */
+    density: 0.92,
     shadow: 0.22,
   },
 } as const;

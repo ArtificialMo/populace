@@ -88,7 +88,8 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
   let age = fragmentInputs.vData.b;
   // Surface threshold; edges get softer as the puff dissipates (a cartoon "blur out").
   let th = 0.3;
-  let soft = mix(0.06, 0.22, age);
+  // Tight edge while fresh (solid, opaque body), softening as it dissipates.
+  let soft = mix(0.025, 0.16, age * age);
   // March to the surface, remembering the densest point (for the soft silhouette).
   let steps = 24;
   let dt = (t1 - t0) / f32(steps);
@@ -101,7 +102,7 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
     if (f > th && hitT < 0.0) { hitT = t; break; }
     t += dt;
   }
-  let alpha = smoothstep(th - soft, th + soft * 0.5, maxF) * fragmentInputs.vData.a;
+  let alpha = smoothstep(th - soft, th + soft * 0.3, maxF) * fragmentInputs.vData.a * uniforms.density;
   if (alpha < 0.003) { discard; }
   // Normal from the field gradient at the surface (or the densest point for soft edges).
   let tp = select(t, hitT, hitT >= 0.0);
@@ -112,13 +113,16 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
     field(p + vec3<f32>(0.0, e, 0.0), seed, age) - field(p - vec3<f32>(0.0, e, 0.0), seed, age),
     field(p + vec3<f32>(0.0, 0.0, e), seed, age) - field(p - vec3<f32>(0.0, 0.0, e), seed, age)) + vec3<f32>(0.0, 1e-4, 0.0));
   let L = normalize(uniforms.sunDir);
-  // Soft cartoon shading: wrapped sun light, cool underside, bright rim.
-  let wrap = smoothstep(-0.35, 0.85, dot(n, L));
+  // Matte, cotton-like shading (no specular, no glassy rim): wrapped diffuse sun light,
+  // a cool shaded side, a darker core where blobs meet, and slightly lighter fuzzy edges.
+  let wrap = smoothstep(-0.3, 0.9, dot(n, L));
   let up = n.y * 0.5 + 0.5;
   var col = mix(uniforms.shadeColor, uniforms.litColor, wrap);
-  col = col * mix(0.82, 1.06, up);
-  let rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
-  col += uniforms.litColor * rim * 0.22 * wrap;
+  col = col * mix(0.85, 1.03, up);
+  let fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 2.0);
+  col = mix(col, mix(col, uniforms.litColor, 0.35), fresnel * 0.5);
+  let crease = smoothstep(0.9, 2.2, field(p, seed, age));
+  col *= 1.0 - crease * 0.18;
   fragmentOutputs.color = vec4<f32>(col * alpha, alpha);
 }
 `;
