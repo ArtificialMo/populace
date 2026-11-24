@@ -1,0 +1,244 @@
+import { WebGPUEngine } from "@babylonjs/core/Engines/webgpuEngine";
+import { Scene } from "@babylonjs/core/scene";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { simulation } from "../config/tuning.ts";
+import { type QualityTier, performance as perfConfig } from "../config/graphics.ts";
+import { FixedClock } from "../core/clock.ts";
+import { lerp } from "../core/math.ts";
+import { InputManager } from "../input/inputManager.ts";
+import { KeyboardMouseSource } from "../input/keyboardMouse.ts";
+import { GamepadSource } from "../input/gamepad.ts";
+import { TouchSource } from "../input/touch.ts";
+import { ScriptedSource, type ScriptStep } from "../input/scripted.ts";
+import { CharacterController } from "./characterController.ts";
+import { flatWorld } from "./world.ts";
+import { FollowCamera } from "../camera/followCamera.ts";
+import { createEnvironment, type Environment } from "../render/environment.ts";
+import { AdaptiveResolution } from "../render/adaptiveResolution.ts";
+import { createRobot, type RobotRig } from "../robot/robotModel.ts";
+import { RobotAnimator } from "../robot/robotAnimator.ts";
+
+export interface GameOptions {
+  canvas: HTMLCanvasElement;
+  mobile: boolean;
+  quality: QualityTier;
+  /** Disable adaptive resolution (benchmarks need a fixed workload). */
+  fixedResolution?: number;
+}
+
+export interface FrameStats {
+  frames: number;
+  fps: number;
+  frameMs: number;
+  cpuMs: number;
+  drawCalls: number;
+  activeMeshes: number;
+  triangles: number;
+  renderScale: number;
+  refreshHz: number;
+}
+
+/**
+ * Owns the engine, scene and gameplay systems. One instance per page.
+ * Update order per frame: input → fixed-step controller → interpolate →
+ * animate → camera → environment follow → render.
+ */
+export class Game {
+  readonly engine: WebGPUEngine;
+  readonly scene: Scene;
+  readonly controller: CharacterController;
+  readonly input: InputManager;
+  readonly camera: FollowCamera;
+  readonly env: Environment;
+  readonly robot: RobotRig;
+  readonly animator: RobotAnimator;
+  readonly resolution: AdaptiveResolution;
+  readonly touch: TouchSource;
+  private readonly clock = new FixedClock(simulation.tickRate, simulation.maxTicksPerFrame);
+  private prev = { x: 0, y: 0, z: 0, yaw: 0 };
+  private time = 0;
+  private frames = 0;
+  private cpuMs = 0;
+  private landedAccum = 0;
+  private jumpedAccum = false;
+  private scripted: ScriptedSource | null = null;
+  private drawCallsTotal = 0;
+  private drawCallsFrame = 0;
+  /** Frame listeners (HUD, tests). */
+  readonly onFrame: Array<(dt: number) => void> = [];
+
+  static async create(opts: GameOptions): Promise<Game> {
+    const engine = new WebGPUEngine(opts.canvas, {
+      antialias: (opts.mobile ? perfConfig.msaaSamples.mobile : perfConfig.msaaSamples.desktop) > 1,
+      adaptToDeviceRatio: false,
+      powerPreference: "high-performance",
+      stencil: false,
+      audioEngine: false,
+      enableAllFeatures: false,
+      setMaximumLimits: false,
+    });
+    await engine.initAsync();
+    return new Game(engine, opts);
+  }
+
+  private constructor(engine: WebGPUEngine, opts: GameOptions) {
+    this.engine = engine;
+    engine.useReverseDepthBuffer = true;
+    const scene = new Scene(engine);
+    this.scene = scene;
+    scene.skipPointerMovePicking = true;
+    scene.skipPointerDownPicking = true;
+    scene.skipPointerUpPicking = true;
+    scene.constantlyUpdateMeshUnderPointer = false;
+    scene.autoClearDepthAndStencil = true;
+
+    this.env = createEnvironment(scene, opts.quality);
+    this.robot = createRobot(scene);
+    for (const m of this.robot.meshes) this.env.addShadowCaster(m as AbstractMesh);
+    this.animator = new RobotAnimator(this.robot);
+
+    this.controller = new CharacterController(flatWorld);
+    this.controller.yaw = Math.PI * 0.82; // face the camera slightly at the start — say hello
+    this.camera = new FollowCamera(scene, 0);
+    this.camera.snap(this.followTarget());
+
+    this.touch = new TouchSource(opts.canvas.parentElement ?? document.body);
+    this.input = new InputManager([new KeyboardMouseSource(opts.canvas), this.touch, new GamepadSource()]);
+
+    this.resolution = new AdaptiveResolution(engine, opts.mobile);
+    if (opts.fixedResolution) {
+      this.resolution.enabled = false;
+      this.resolution.setScale(opts.fixedResolution);
+    }
+
+    window.addEventListener("resize", () => {
+      this.resolution.apply();
+      engine.resize();
+    });
+    // Freeze materials that never change at runtime (skips per-frame uniform re-binding work).
+    for (const m of Object.values(this.robot.materials)) m.freeze();
+    this.env.ground.material?.freeze();
+  }
+
+  /** Resolves once shaders are compiled and the first frame can render without hitches. */
+  whenReady(): Promise<void> {
+    return new Promise((res) => this.scene.executeWhenReady(() => res()));
+  }
+
+  start(): void {
+    this.engine.runRenderLoop(() => this.frame());
+  }
+
+  /** Replace player input with a scripted sequence (benchmarks, e2e tests, attract mode). */
+  runScript(steps: ScriptStep[], loop = false): ScriptedSource {
+    if (this.scripted) this.input.sources.splice(this.input.sources.indexOf(this.scripted), 1);
+    this.scripted = new ScriptedSource(steps, loop);
+    this.input.add(this.scripted);
+    return this.scripted;
+  }
+
+  private followTarget() {
+    const c = this.controller;
+    return { x: c.x, y: c.y, z: c.z, vx: c.vx, vz: c.vz, yaw: c.yaw, speed: c.speed, runBlend: c.runBlend, grounded: c.grounded, landed: this.landedAccum };
+  }
+
+  /**
+   * When paused, the render loop keeps drawing but game time stops. Tests and
+   * visual tooling use `simulate()` to advance time deterministically.
+   */
+  paused = false;
+
+  /** Advance the game by `seconds` at a fixed frame rate without rendering (deterministic). */
+  simulate(seconds: number, fps = 60): void {
+    const n = Math.round(seconds * fps);
+    for (let i = 0; i < n; i++) this.update(1 / fps);
+  }
+
+  private frame(): void {
+    const dtMs = this.engine.getDeltaTime();
+    this.resolution.frame(dtMs);
+    if (!this.paused) this.update(Math.min(dtMs / 1000, 0.1));
+    this.scene.render();
+    // Babylon's counter is cumulative unless instrumentation resets it; derive the per-frame value.
+    const total = (this.engine as unknown as { _drawCalls?: { current: number } })._drawCalls?.current ?? 0;
+    this.drawCallsFrame = total - this.drawCallsTotal;
+    this.drawCallsTotal = total;
+  }
+
+  private update(dt: number): void {
+    const t0 = performance.now();
+    this.time += dt;
+    this.frames++;
+
+    const input = this.input.update(dt);
+    const c = this.controller;
+    const ticks = this.clock.advance(dt);
+    this.landedAccum = 0;
+    this.jumpedAccum = false;
+    for (let i = 0; i < ticks; i++) {
+      this.prev.x = c.x;
+      this.prev.y = c.y;
+      this.prev.z = c.z;
+      this.prev.yaw = c.yaw;
+      c.step(input, this.camera.yaw, this.clock.step);
+      this.input.consumeJump();
+      input.jumpPressed = false;
+      if (c.events.jumped) this.jumpedAccum = true;
+      if (c.events.landed > 0) this.landedAccum = Math.max(this.landedAccum, c.events.landed);
+    }
+
+    // Interpolate render transform between the last two fixed ticks.
+    const a = this.clock.alpha;
+    const rx = lerp(this.prev.x, c.x, a);
+    const ry = lerp(this.prev.y, c.y, a);
+    const rz = lerp(this.prev.z, c.z, a);
+    const dyaw = Math.atan2(Math.sin(c.yaw - this.prev.yaw), Math.cos(c.yaw - this.prev.yaw));
+    const root = this.robot.root;
+    root.position.set(rx, ry, rz);
+    root.rotation.y = this.prev.yaw + dyaw * a;
+
+    this.animator.update({
+      dt,
+      time: this.time,
+      speed: c.speed,
+      runBlend: c.runBlend,
+      forwardAccel: c.forwardAccel,
+      yawRate: c.yawRate,
+      grounded: c.grounded,
+      vy: c.vy,
+      jumped: this.jumpedAccum,
+      landed: this.landedAccum,
+      cameraYawRelative: Math.atan2(Math.sin(this.camera.yaw + Math.PI - root.rotation.y), Math.cos(this.camera.yaw + Math.PI - root.rotation.y)),
+    });
+
+    const ft = this.followTarget();
+    ft.x = rx;
+    ft.y = ry;
+    ft.z = rz;
+    this.camera.update(input, ft, dt);
+    this.env.follow(rx, ry, rz, 0);
+
+    for (const f of this.onFrame) f(dt);
+    this.cpuMs = lerp(this.cpuMs, performance.now() - t0, 0.05);
+  }
+
+  stats(): FrameStats {
+    const e = this.engine;
+    return {
+      frames: this.frames,
+      fps: e.getFps(),
+      frameMs: e.getDeltaTime(),
+      cpuMs: this.cpuMs,
+      drawCalls: this.drawCallsFrame,
+      activeMeshes: this.scene.getActiveMeshes().length,
+      triangles: this.scene.getActiveIndices() / 3,
+      renderScale: this.resolution.scale,
+      refreshHz: this.resolution.refreshHz,
+    };
+  }
+
+  dispose(): void {
+    this.input.dispose();
+    this.engine.dispose();
+  }
+}

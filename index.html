@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#dcd0c4" />
+    <meta name="color-scheme" content="light" />
+    <title>%GAME_NAME% · Post %GAME_VERSION_LABEL% · %GAME_TITLE%</title>
+    <meta name="description" content="%GAME_TAGLINE%" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="%GAME_NAME% · Post %GAME_VERSION_LABEL% — %GAME_TITLE%" />
+    <meta property="og:description" content="%GAME_SUMMARY% %GAME_TAGLINE%" />
+    <meta property="og:image" content="%SITE_URL%/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@%X_HANDLE%" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+  </head>
+  <body>
+    <div class="stage"><canvas id="game" tabindex="0" aria-label="3D game view"></canvas></div>
+
+    <div id="loader" class="loader" aria-live="polite">
+      <div class="loader__mark">%GAME_NAME%</div>
+      <div class="loader__bar"><span></span></div>
+      <div class="loader__note">Post %GAME_VERSION_LABEL% · %GAME_TITLE%</div>
+    </div>
+
+    <section id="compat" class="compat" hidden>
+      <svg class="compat__robot" viewBox="0 0 200 220" aria-hidden="true">
+        <ellipse cx="100" cy="208" rx="54" ry="7" fill="#000" opacity=".08" />
+        <rect x="96" y="14" width="6" height="26" rx="3" fill="#1b1d22" />
+        <circle cx="99" cy="12" r="9" fill="#ff5a24" />
+        <rect x="74" y="138" width="52" height="50" rx="24" fill="#efebe4" />
+        <rect x="80" y="184" width="16" height="20" rx="8" fill="#1b1d22" /><rect x="104" y="184" width="16" height="20" rx="8" fill="#1b1d22" />
+        <rect x="74" y="198" width="24" height="12" rx="6" fill="#ff5a24" /><rect x="102" y="198" width="24" height="12" rx="6" fill="#ff5a24" />
+        <rect x="30" y="38" width="140" height="108" rx="44" fill="#f3efe9" />
+        <rect x="22" y="76" width="14" height="32" rx="7" fill="#ff5a24" /><rect x="164" y="76" width="14" height="32" rx="7" fill="#ff5a24" />
+        <rect x="46" y="60" width="108" height="68" rx="30" fill="#0b0d11" />
+        <rect class="compat__eye" x="72" y="80" width="16" height="26" rx="8" fill="#9ff3ff" />
+        <rect class="compat__eye" x="112" y="80" width="16" height="26" rx="8" fill="#9ff3ff" />
+      </svg>
+      <h1>%GAME_NAME% needs WebGPU</h1>
+      <p class="compat__reason" data-reason></p>
+      <p>Try a current version of <strong>Chrome</strong> or <strong>Edge</strong> (desktop &amp; Android), <strong>Safari</strong> on macOS, iOS and iPadOS 26 or later, or <strong>Firefox</strong> 141+ on Windows.</p>
+      <p class="compat__small">%GAME_TAGLINE%</p>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,44 @@
+/**
+ * Shared Playwright launcher. In CI/containers without a GPU, Chromium renders
+ * WebGPU through SwiftShader (correct output, slow — never trust its FPS).
+ */
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { chromium, type Browser, type BrowserContextOptions } from "playwright";
+
+export const WEBGPU_ARGS = [
+  "--enable-unsafe-webgpu",
+  "--enable-features=Vulkan",
+  "--use-angle=vulkan",
+  "--use-vulkan=swiftshader",
+  "--enable-unsafe-swiftshader",
+  "--ignore-gpu-blocklist",
+];
+
+export async function launch(headless = true): Promise<Browser> {
+  // CHROMIUM_PATH overrides; otherwise use a preinstalled Chromium when present (sandboxed dev containers).
+  const fallback = "/opt/pw-browsers/chromium";
+  const executablePath = process.env.CHROMIUM_PATH || (existsSync(fallback) ? fallback : undefined);
+  // Point the Vulkan loader at Chromium's bundled SwiftShader ICD. Without this the system
+  // loader may pick a driver lacking VK_KHR_surface, ANGLE-on-Vulkan fails, the GPU process
+  // restarts in a loop and every WebGPU canvas loses its device.
+  const env: Record<string, string> = { ...(process.env as Record<string, string>) };
+  const exe = executablePath ?? chromium.executablePath();
+  try {
+    const icd = join(dirname(realpathSync(exe)), "vk_swiftshader_icd.json");
+    if (!env.VK_ICD_FILENAMES && existsSync(icd)) env.VK_ICD_FILENAMES = icd;
+  } catch {
+    /* use system Vulkan */
+  }
+  return chromium.launch({ headless, args: WEBGPU_ARGS, executablePath, env });
+}
+
+export const desktop: BrowserContextOptions = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };
+export const phone: BrowserContextOptions = {
+  viewport: { width: 844, height: 390 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  userAgent:
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+};

@@ -1,0 +1,46 @@
+import { emptyInput, type InputFrame, type InputSource } from "./types.ts";
+
+/**
+ * Merges all input sources into one InputFrame per rendered frame.
+ * Jump presses are latched until a fixed simulation tick consumes them,
+ * so a tap is never lost on high-refresh displays where a frame may run 0 ticks.
+ */
+export class InputManager {
+  readonly frame: InputFrame = emptyInput();
+  private latchedJump = false;
+  enabled = true;
+
+  readonly sources: InputSource[];
+  constructor(sources: InputSource[]) {
+    this.sources = sources;
+  }
+
+  add(source: InputSource): void {
+    this.sources.push(source);
+  }
+
+  update(dt: number): InputFrame {
+    const f = this.frame;
+    Object.assign(f, emptyInput());
+    if (!this.enabled) return f;
+    for (const s of this.sources) s.poll(f, dt);
+    const len = Math.hypot(f.moveX, f.moveY);
+    if (len > 1) {
+      f.moveX /= len;
+      f.moveY /= len;
+    }
+    if (f.jumpPressed) this.latchedJump = true;
+    f.jumpPressed = this.latchedJump;
+    return f;
+  }
+
+  /** Call after a simulation tick has seen the frame. */
+  consumeJump(): void {
+    this.latchedJump = false;
+    this.frame.jumpPressed = false;
+  }
+
+  dispose(): void {
+    for (const s of this.sources) s.dispose();
+  }
+}

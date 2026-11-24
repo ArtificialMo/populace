@@ -1,0 +1,127 @@
+/**
+ * GAMEPLAY TUNING — the single place for balance parameters.
+ *
+ * Community balance requests ("jump higher", "run faster", "camera too slow")
+ * should be satisfied by editing values here, not by changing logic.
+ * Units: metres, seconds, radians. Every value is documented with its effect.
+ * Keep `tests/unit/tuning.test.ts` passing (it enforces sane ranges).
+ */
+
+export const movement = {
+  /** Top speed when walking (stick fully pushed or WASD without Shift). m/s */
+  walkSpeed: 2.3,
+  /** Top speed when running (Shift, or stick pushed to the edge). m/s */
+  runSpeed: 5.8,
+  /** Fraction of touch/gamepad stick travel that maps to walking; beyond it blends to running. */
+  analogWalkZone: 0.72,
+  /** Stick deadzone (0..1). */
+  analogDeadzone: 0.12,
+  /** How quickly the robot reaches the target speed on the ground. m/s² */
+  groundAcceleration: 20,
+  /** How quickly it stops when input is released. m/s² */
+  groundDeceleration: 26,
+  /** Extra braking when reversing direction (makes turnarounds snappy, adds weight). m/s² */
+  turnaroundDeceleration: 38,
+  /** Air control as a fraction of ground acceleration (0 = none, 1 = full). */
+  airControl: 0.55,
+  /** Max facing turn rate when standing still / walking / running. rad/s */
+  turnRateSlow: 14,
+  turnRateFast: 9,
+} as const;
+
+export const jumping = {
+  /** Apex height of a full (held) jump. m */
+  jumpHeight: 1.15,
+  /** Downward acceleration while rising with jump held. m/s² */
+  gravity: 26,
+  /** Gravity multiplier while falling (snappier, weightier landings). */
+  fallGravityMultiplier: 1.65,
+  /** Gravity multiplier when jump is released early (short hops). */
+  lowJumpGravityMultiplier: 2.4,
+  /** Max fall speed. m/s */
+  terminalVelocity: 30,
+  /** Grace period after walking off a ledge during which jump still works. s */
+  coyoteTime: 0.12,
+  /** A jump pressed this long before landing still triggers on landing. s */
+  jumpBuffer: 0.14,
+  /** Horizontal speed kept when jumping (1 = all). */
+  jumpMomentumKeep: 1,
+} as const;
+
+export const camera = {
+  /** Distance from the robot. m */
+  distance: 4.8,
+  minDistance: 2.6,
+  maxDistance: 10,
+  /** Height of the look-at pivot above the robot's feet. m */
+  pivotHeight: 0.95,
+  /** Default and limits of vertical angle (radians above horizon). */
+  defaultPitch: 0.17,
+  minPitch: -0.12,
+  maxPitch: 1.25,
+  /** Mouse sensitivity, radians per pixel. */
+  mouseSensitivity: 0.0032,
+  /** Right-stick / gamepad look speed at full deflection. rad/s */
+  stickYawSpeed: 3.6,
+  stickPitchSpeed: 2.2,
+  /** Response curve exponent for stick look (higher = finer control near centre). */
+  stickCurve: 1.6,
+  invertY: false,
+  /** Position smoothing (higher = tighter follow). 1/s */
+  followSharpness: 10,
+  /** Vertical follow is softer so jumps feel big. 1/s */
+  followSharpnessVertical: 4.5,
+  /** Look-ahead in the direction of travel, metres per m/s of speed. */
+  lookAhead: 0.12,
+  /** Gentle auto-rotation behind the robot when moving without camera input. rad/s (0 disables). */
+  autoFollowRate: 0.7,
+  /** Seconds after the last manual camera input before auto-follow resumes. */
+  autoFollowDelay: 1.6,
+  /** Field of view (vertical, radians) walking and at full run. */
+  fov: 0.82,
+  fovRun: 0.9,
+  /** Zoom per mouse-wheel notch / pinch. */
+  zoomStep: 0.6,
+} as const;
+
+export const animation = {
+  /** Distance covered by one full walk / run cycle (two steps). m */
+  walkStride: 0.64,
+  runStride: 1.2,
+  /** Fraction of the cycle each foot is planted. */
+  walkDuty: 0.55,
+  runDuty: 0.32,
+  /** Foot lift at walk / run. m */
+  walkStepHeight: 0.075,
+  runStepHeight: 0.15,
+  /** Vertical body bob amplitude. m */
+  walkBob: 0.025,
+  runBob: 0.06,
+  /** Arm swing amplitude (radians). */
+  walkArmSwing: 0.55,
+  runArmSwing: 1.05,
+  /** Forward lean at full run and per m/s² of acceleration. rad */
+  runLean: 0.2,
+  accelLean: 0.018,
+  maxAccelLean: 0.3,
+  /** Bank into turns: radians per (rad/s × m/s). */
+  turnBank: 0.035,
+  maxTurnBank: 0.3,
+  /** Landing squash: hip drop per m/s of impact speed, clamped. m */
+  landingDropPerSpeed: 0.022,
+  maxLandingDrop: 0.2,
+  /** Seconds standing still before the robot looks at the camera. */
+  idleLookAtCameraDelay: 2.8,
+  /** Average seconds between blinks. */
+  blinkInterval: 3.4,
+} as const;
+
+export const simulation = {
+  /** Fixed physics/controller tick rate. Hz */
+  tickRate: 120,
+  /** Max ticks per frame (avoids a spiral of death after tab switches). */
+  maxTicksPerFrame: 8,
+} as const;
+
+export type MovementTuning = typeof movement;
+export type JumpTuning = typeof jumping;
