@@ -43,6 +43,10 @@ export interface GaitStyle {
   torsoTwist: number;
   /** Extra forward lean while moving. rad */
   lean: number;
+  /** Upper body leans over the stance foot (side to side). rad */
+  torsoSway: number;
+  /** Arms swing slightly across the body as the shoulders twist. rad */
+  armCross: number;
   /** Little forward head nod on each step. rad */
   headNod: number;
 }
@@ -51,26 +55,28 @@ export const gaits: readonly GaitStyle[] = [
   {
     id: "natural",
     name: "Natural",
-    blurb: "Human-like: heel-toe roll, weight shift, counter-rotating shoulders, loose arms.",
+    blurb: "Human-like: swivelling hips, counter-twisting torso swaying over each step, big loose arm swing, heel-toe roll.",
     stride: 1.06,
     lift: 0.85,
     bob: 0.8,
-    armSwing: 0.85,
+    armSwing: 1.2,
     elbowBend: 0.08,
-    pelvisYaw: 0.15,
-    pelvisRoll: 0.06,
-    lateralShift: 0.014,
+    pelvisYaw: 0.34,
+    pelvisRoll: 0.12,
+    lateralShift: 0.03,
     waddle: 0.0,
     heelToe: 1,
     swingEase: 1,
     footfall: 0.25,
     stepSquash: 0.12,
-    headStabilize: 0.75,
+    headStabilize: 0.6,
     armLag: 2.2,
     crouch: 1,
-    torsoTwist: 1.7,
+    torsoTwist: 1.85,
     lean: 0.03,
     headNod: 0.02,
+    torsoSway: 0.07,
+    armCross: 0.18,
   },
   {
     id: "bouncy",
@@ -81,7 +87,7 @@ export const gaits: readonly GaitStyle[] = [
     bob: 2.1,
     armSwing: 1.25,
     elbowBend: 0.38,
-    pelvisYaw: 0.1,
+    pelvisYaw: 0.18,
     pelvisRoll: 0.09,
     lateralShift: 0.02,
     waddle: 0.07,
@@ -92,9 +98,11 @@ export const gaits: readonly GaitStyle[] = [
     headStabilize: 0,
     armLag: 3.4,
     crouch: 1.25,
-    torsoTwist: 1.0,
+    torsoTwist: 1.4,
     lean: 0.0,
     headNod: 0.09,
+    torsoSway: 0.05,
+    armCross: 0.12,
   },
   {
     id: "servo",
@@ -119,6 +127,8 @@ export const gaits: readonly GaitStyle[] = [
     torsoTwist: 0.4,
     lean: 0.06,
     headNod: 0.0,
+    torsoSway: 0.02,
+    armCross: 0.04,
   },
 ];
 

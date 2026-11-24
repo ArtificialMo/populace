@@ -155,14 +155,15 @@ export class RobotAnimator {
     // Weight shift over the stance foot (leg 0 = +x side is planted for p in 0..π).
     r.pelvis.position.x = idleW * noise1(t * 0.35, 1) * 0.012 + Math.sin(p) * g.lateralShift * this.amp;
     r.pelvis.rotation.y = Math.sin(p) * g.pelvisYaw * this.amp;
-    r.pelvis.rotation.z = Math.cos(p) * g.pelvisRoll * this.amp * (1 - run * 0.5) + idleW * noise1(t * 0.3, 2) * 0.025;
+    r.pelvis.rotation.z = Math.sin(p) * g.pelvisRoll * this.amp * (1 - run * 0.5) + idleW * noise1(t * 0.3, 2) * 0.025;
     r.root.rotation.z = bank + Math.sin(p) * g.waddle * this.amp * (1 - run * 0.4);
 
     // ---- Spine ----
     const st = this.stretch.update(0, dt);
     r.spine.rotation.x = lean - accel * 0.2 + g.lean * this.amp;
     r.spine.rotation.y = -r.pelvis.rotation.y * g.torsoTwist;
-    r.spine.rotation.z = -r.pelvis.rotation.z * 0.8 + bank * 0.25;
+    // Counter the hip drop, then lean the upper body over the stance foot (human side sway).
+    r.spine.rotation.z = -r.pelvis.rotation.z * 0.8 + bank * 0.25 - Math.sin(p) * g.torsoSway * this.amp * (1 - run * 0.4);
     const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
     const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
     r.spine.scaling.set(sxz, sy, sxz);
@@ -232,6 +233,8 @@ export class RobotAnimator {
       const airSpread = sideSign * (1.05 + flail);
       arm.shoulder.rotation.x = lerp(groundPitch, airPitch, airW);
       arm.shoulder.rotation.z = lerp(groundSpread, airSpread, airW);
+      // Arms swing a little across the body as the shoulders twist.
+      arm.shoulder.rotation.y = lerp(-fwd * g.armCross * sideSign, 0, airW);
       arm.elbow.rotation.x = lerp(groundElbow, -0.55, airW);
       arm.hand.rotation.x = -0.15;
     }
@@ -244,7 +247,8 @@ export class RobotAnimator {
     } else if (still) {
       lookYaw = noise1(t * 0.22, 9) * 0.4 * idleW;
     }
-    const hy = this.headYaw.update(lookYaw - r.spine.rotation.y * 0.8, dt);
+    // Keep the gaze forward: cancel the net shoulder yaw (pelvis swivel + torso counter-twist).
+    const hy = this.headYaw.update(lookYaw - (r.pelvis.rotation.y + r.spine.rotation.y) * 0.95, dt);
     const hp = this.headPitch.update(-lean * 0.55 + idleW * (noise1(t * 0.27, 4) * 0.06 - 0.02) - airW * 0.08, dt);
     const hr = this.headRoll.update(-bank * 0.6 + idleW * noise1(t * 0.19, 3) * 0.06, dt);
     r.neck.rotation.set(hp * 0.5, hy * 0.4, hr * 0.4);
