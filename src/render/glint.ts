@@ -43,26 +43,37 @@ uniform color : vec3<f32>;
 uniform intensity : f32;
 uniform rotation : f32;
 uniform rays : f32;
+uniform dispersion : f32;
 const PI = 3.14159265;
+
+// One star channel: soft core + tapered rays. 'len' scales ray length (per colour channel).
+fn star(p : vec2<f32>, len : f32, axes : i32) -> f32 {
+  let r = length(p);
+  let a = atan2(p.y, p.x) + uniforms.rotation;
+  var v = exp(-r * r * 38.0) * 0.9 + exp(-r * 4.5) * 0.22;
+  for (var k = 0; k < axes; k++) {
+    let ang = a - f32(k) * PI / f32(axes);
+    let along = abs(cos(ang)) * r / len;
+    let perp = abs(sin(ang)) * r;
+    // Taper: the ray narrows and fades smoothly to nothing at its tip.
+    let t = clamp(along, 0.0, 1.0);
+    let width = mix(0.045, 0.006, t);
+    let fade = (1.0 - t) * (1.0 - t) * (1.0 - smoothstep(0.75, 1.0, t));
+    v += exp(-(perp * perp) / (width * width)) * fade * 0.75;
+  }
+  return v;
+}
+
 @fragment
 fn main(input : FragmentInputs) -> FragmentOutputs {
   let p = (fragmentInputs.vUV - vec2<f32>(0.5)) * 2.0;
-  let r = length(p);
-  let a = atan2(p.y, p.x) + uniforms.rotation;
-  // Hot core + soft glow.
-  var v = exp(-r * r * 90.0) * 2.2 + exp(-r * 7.0) * 0.35;
-  // Long thin rays along each star axis, and shorter rays between them.
   let axes = i32(uniforms.rays * 0.5);
-  for (var k = 0; k < axes; k++) {
-    let ang = a - f32(k) * PI / f32(axes);
-    let along = abs(cos(ang)) * r;
-    let perp = abs(sin(ang)) * r;
-    v += exp(-perp * perp * 1600.0) * exp(-along * 2.6) * 1.1;
-    let ang2 = ang + PI / f32(axes * 2);
-    v += exp(-pow(abs(sin(ang2)) * r, 2.0) * 2500.0) * exp(-abs(cos(ang2)) * r * 7.0) * 0.45;
-  }
-  v *= uniforms.intensity * (1.0 - smoothstep(0.8, 1.0, r));
-  fragmentOutputs.color = vec4<f32>(uniforms.color * v, 1.0);
+  // Colour separation: red rays reach a little further than green, blue a little shorter
+  // (lens dispersion), giving coloured fringes toward the tips.
+  let d = uniforms.dispersion;
+  let rgb = vec3<f32>(star(p, 0.95 * (1.0 + d), axes), star(p, 0.95, axes), star(p, 0.95 * (1.0 - d), axes));
+  let edge = 1.0 - smoothstep(0.85, 1.0, length(p));
+  fragmentOutputs.color = vec4<f32>(uniforms.color * rgb * uniforms.intensity * edge, 1.0);
 }
 `;
 
@@ -108,7 +119,7 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
       { vertexSource: vertex, fragmentSource: fragment },
       {
         attributes: ["position", "uv"],
-        uniforms: ["color", "intensity", "rotation", "rays"],
+        uniforms: ["color", "intensity", "rotation", "rays", "dispersion"],
         uniformBuffers: ["Scene", "Mesh"],
         shaderLanguage: ShaderLanguage.WGSL,
         needAlphaBlending: true,
@@ -122,6 +133,7 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
     mat.setFloat("rays", G.rays);
     mat.setFloat("intensity", 0);
     mat.setFloat("rotation", G.rotation);
+    mat.setFloat("dispersion", G.dispersion);
     const mesh = CreatePlane(name, { size: 1 }, overlay);
     mesh.material = mat;
     mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
@@ -153,22 +165,21 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
   const pt = new Vector3();
   let robotStrength = 0;
   let floorStrength = 0;
-  let time = 0;
 
   /** World size that keeps a sprite at `fraction` of the screen height at distance `d`. */
   const screenSize = (fraction: number, d: number) => fraction * 2 * d * Math.tan(camera.fov / 2);
   /** Hard knee: brightness below `threshold` gives nothing, `threshold + knee` and above full blast. */
   const knee = (b: number) => smooth(G.threshold, G.threshold + G.knee, b);
 
-  const place = (s: { mesh: Mesh; mat: ShaderMaterial }, at: Vector3, strength: number, fraction: number, phase: number) => {
+  const place = (s: { mesh: Mesh; mat: ShaderMaterial }, at: Vector3, strength: number, fraction: number, rotationOffset: number) => {
     s.mesh.isVisible = strength > 0.002;
     if (!s.mesh.isVisible) return;
     s.mesh.position.copyFrom(at);
+    // No fake animation: size and brightness follow only the real highlight strength.
     const d = Vector3.Distance(camera.globalPosition, at);
-    const twinkle = 1 + 0.08 * Math.sin(time * 23 + phase) * Math.sin(time * 7.1 + phase);
-    s.mesh.scaling.setAll(screenSize(fraction, d) * (0.5 + 0.5 * strength) * twinkle);
+    s.mesh.scaling.setAll(screenSize(fraction, d) * (0.55 + 0.45 * strength));
     s.mat.setFloat("intensity", G.intensity * strength);
-    s.mat.setFloat("rotation", G.rotation + time * G.spin + phase);
+    s.mat.setFloat("rotation", G.rotation + rotationOffset);
   };
 
   return {
@@ -179,7 +190,6 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
       return floorStrength;
     },
     update() {
-      time += scene.getEngine().getDeltaTime() / 1000;
       for (const node of chain) node.computeWorldMatrix(true);
       camera.computeWorldMatrix();
       const camPos = camera.globalPosition;
@@ -251,7 +261,7 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
         const brightness = (onLine ? 0 : 1) * shade * (0.55 + 0.45 * Math.min(1, fresnel * 4)) * fog;
         floorStrength = knee(brightness) * brightness * visible * G.floorIntensity;
       }
-      place(floorSprite, pt, floorStrength, G.floorScreenSize, 1.7);
+      place(floorSprite, pt, floorStrength, G.floorScreenSize, 0.25);
     },
   };
 }

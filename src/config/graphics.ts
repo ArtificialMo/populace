@@ -188,13 +188,14 @@ export const glint = {
   /** Sprite size as a fraction of screen height (constant on screen, like a lens effect). */
   robotScreenSize: 0.22,
   floorScreenSize: 0.16,
-  intensity: 1.4,
-  floorIntensity: 0.85,
+  intensity: 1.0,
+  floorIntensity: 0.8,
   color: [1.0, 0.96, 0.9],
-  /** Star points, base rotation and slow spin (rad/s). */
+  /** Star points and fixed rotation (a lens effect: no spin or twinkle). */
   rays: 6,
   rotation: 0.3,
-  spin: 0.15,
+  /** Colour separation along the rays (red reaches further, blue shorter). */
+  dispersion: 0.2,
 } as const;
 
 /**
