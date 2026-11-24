@@ -56,10 +56,10 @@ export const lighting = {
    */
   rim: {
     color: [1.0, 0.93, 0.84],
-    intensity: 0.75,
+    intensity: 0.28,
     /** Edge band on (1 − N·V): closer to 1 = thinner line; a small gap = sharper. */
-    edgeStart: 0.8,
-    edgeEnd: 0.86,
+    edgeStart: 0.66,
+    edgeEnd: 0.7,
     /** Back-light direction in screen space (x: right, y: up). */
     side: 0.6,
     up: 0.8,

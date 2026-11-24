@@ -1,4 +1,5 @@
 import { brand } from "../config/brand.ts";
+import { gaits, defaultGait } from "../config/gaits.ts";
 import { build, isArchivedView, siteRoot, versionLabel } from "../version/buildInfo.ts";
 import type { Game } from "../game/game.ts";
 
@@ -63,9 +64,12 @@ export function mountHud(): Hud {
   const title = h("span", "brand__title", build.title);
   mark.append(word, chip, title);
   bar.append(mark);
+  const side = h("div", "hud__side");
   const perf = h("div", "perf");
   perf.setAttribute("aria-hidden", "true");
-  bar.append(perf);
+  const gaitPicker = h("div", "gait");
+  side.append(perf, gaitPicker);
+  bar.append(side);
   root.append(bar);
 
   if (isArchivedView()) {
@@ -109,6 +113,7 @@ export function mountHud(): Hud {
         if (moved > 2.5) hint.classList.add("is-hidden");
       });
       startPerfOverlay(game, perf);
+      mountGaitPicker(game, gaitPicker);
       panel.onToggle = (open) => {
         game.input.enabled = !open;
         if (open && document.pointerLockElement) document.exitPointerLock();
@@ -155,6 +160,46 @@ function startPerfOverlay(game: Game, el: HTMLElement): void {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+}
+
+const GAIT_KEY = "populace.gait";
+/** Walk-style switcher: buttons + G to cycle; remembered per browser; ?gait=1..3 overrides. */
+function mountGaitPicker(game: Game, el: HTMLElement): void {
+  el.append(h("span", "gait__label", "Walk"));
+  const buttons = gaits.map((g, i) => {
+    const b = h("button", "gait__btn", String(i + 1));
+    b.type = "button";
+    b.title = `${g.name}: ${g.blurb} (G to cycle)`;
+    b.addEventListener("click", () => select(i));
+    el.append(b);
+    return b;
+  });
+  const name = h("span", "gait__name");
+  el.append(name);
+  const select = (i: number) => {
+    game.animator.gaitStyle = i;
+    const cur = game.animator.gaitStyle;
+    buttons.forEach((b, j) => b.classList.toggle("is-on", j === cur));
+    name.textContent = gaits[cur]!.name;
+    try {
+      localStorage.setItem(GAIT_KEY, String(cur));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  let start = defaultGait;
+  try {
+    const saved = Number(localStorage.getItem(GAIT_KEY));
+    if (Number.isInteger(saved) && saved >= 0 && saved < gaits.length) start = saved;
+  } catch {
+    /* storage unavailable */
+  }
+  const q = Number(new URLSearchParams(location.search).get("gait"));
+  if (Number.isInteger(q) && q >= 1 && q <= gaits.length) start = q - 1;
+  select(start);
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyG" && !e.repeat && !(e.target instanceof HTMLInputElement)) select(game.animator.gaitStyle + 1);
+  });
 }
 
 function buildPanel() {
