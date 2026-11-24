@@ -5,6 +5,7 @@ import { RIG } from "./rig.ts";
 import { solveLeg3D } from "./legIK.ts";
 import { emptyPose, blendPose, type LocoPose } from "./locoPose.ts";
 import { humanPose, humanStride } from "./humanGait.ts";
+import { mocapPose, mocapStride } from "./mocapGait.ts";
 import { gaits, defaultGait, type GaitStyle } from "../config/gaits.ts";
 
 type GaitNumbers = Omit<GaitStyle, "id" | "name" | "blurb">;
@@ -78,6 +79,7 @@ export class RobotAnimator {
   /** Locomotion poses: parametric styles (A), human model (B), blended result. */
   private readonly poseA = emptyPose();
   private readonly poseB = emptyPose();
+  private readonly poseC = emptyPose();
   private readonly pose = emptyPose();
   private readonly footTmp = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0 };
 
@@ -107,8 +109,15 @@ export class RobotAnimator {
     const g = this.gait;
 
     // ---- Gait phase ----
+    // Style weights (they blend for ~0.4 s when the player switches styles).
+    const wHuman = clamp01(g.human);
+    const wMocap = clamp01(g.mocap);
+    const wParam = Math.max(0, 1 - wHuman - wMocap);
     const paramStride = lerp(A.walkStride, A.runStride, run) * g.stride;
-    const stride = g.human > 0.001 ? lerp(paramStride, humanStride(speed, run, movement.walkSpeed), g.human) : paramStride;
+    const stride =
+      (wParam > 0.001 ? wParam * paramStride : 0) +
+      (wHuman > 0.001 ? wHuman * humanStride(speed, run, movement.walkSpeed) : 0) +
+      (wMocap > 0.001 ? wMocap * mocapStride(speed, run, movement.walkSpeed) : 0);
     const targetAmp = s.grounded ? smoothstep(0.02, 0.7, speed) : 0;
     this.amp = damp(this.amp, targetAmp, targetAmp > this.amp ? 12 : 7, dt);
     if (s.grounded) this.phase = (this.phase + (speed / stride) * dt) % 1;
@@ -155,7 +164,6 @@ export class RobotAnimator {
 
     // ---- Locomotion pose: parametric styles and/or the human model, blended ----
     const p = this.phase * TAU;
-    const wHuman = clamp01(g.human);
     // Footfall events (heel strike = a leg's phase wrapping to 0).
     for (let i = 0; i < 2; i++) {
       const lp = (this.phase + (i === 0 ? 0 : 0.5)) % 1;
@@ -169,12 +177,21 @@ export class RobotAnimator {
       }
       this.prevLegPhase[i] = lp;
     }
-    let pose: LocoPose;
-    if (wHuman >= 0.999) pose = humanPose(this.phase, run, this.amp, stride, this.poseB);
-    else {
+    // Evaluate only the models with weight, then blend them (normalised running blend).
+    let pose: LocoPose | null = null;
+    let acc = 0;
+    const mix = (src: LocoPose, w: number) => {
+      if (w <= 0.001) return;
+      acc += w;
+      pose = pose === null ? src : blendPose(pose, src, w / acc, this.pose);
+    };
+    if (wParam > 0.001) {
       this.paramPose(g, p, run, duty, sweep, lift, crouchNow, dt);
-      pose = wHuman > 0.001 ? blendPose(this.poseA, humanPose(this.phase, run, this.amp, stride, this.poseB), wHuman, this.pose) : this.poseA;
+      mix(this.poseA, wParam);
     }
+    if (wHuman > 0.001) mix(humanPose(this.phase, run, this.amp, stride, this.poseB), wHuman);
+    if (wMocap > 0.001) mix(mocapPose(this.phase, run, this.amp, speed, movement.walkSpeed, this.poseC), wMocap);
+    if (pose === null) pose = this.paramPose(g, p, run, duty, sweep, lift, crouchNow, dt);
 
     // ---- Pelvis ----
     const hipDrop = clamp(this.hipDrop.update(0, dt), -A.maxLandingDrop, 0.08);
@@ -220,7 +237,7 @@ export class RobotAnimator {
       arm.shoulder.rotation.x = lerp(a.pitch + lean * 0.3 + idleSway, -0.7 + flail, airW);
       arm.shoulder.rotation.z = lerp(a.spread + sideSign * idleW * 0.03, sideSign * (1.05 + flail), airW);
       arm.shoulder.rotation.y = lerp(a.cross, 0, airW);
-      arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * (1 - wHuman), -0.55, airW);
+      arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * wParam, -0.55, airW);
       arm.hand.rotation.x = -0.15;
     }
 
@@ -308,7 +325,7 @@ export class RobotAnimator {
   }
 
   /** Pose for the parametric styles (Natural, Bouncy, Servo) into poseA. */
-  private paramPose(g: GaitNumbers, p: number, run: number, duty: number, sweep: number, lift: number, crouch: number, dt: number): void {
+  private paramPose(g: GaitNumbers, p: number, run: number, duty: number, sweep: number, lift: number, crouch: number, dt: number): LocoPose {
     const o = this.poseA;
     const amp = this.amp;
     const walkBob = Math.cos(2 * (p - duty * Math.PI));
@@ -372,5 +389,6 @@ export class RobotAnimator {
       a.cross = -fwd * g.armCross * sideSign;
       a.elbow = -(g.elbowBend * amp + lerp(0.28, 1.25, run) * Math.max(amp, 0.25) + Math.max(0, fwd) * 0.4);
     }
+    return o;
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { humanPose, humanStride, humanDuty, footLowest, humanMaxSweep } from "../../src/robot/humanGait.ts";
 import { emptyPose } from "../../src/robot/locoPose.ts";
 import { RIG } from "../../src/robot/rig.ts";
+import { mocapPose, mocapStride } from "../../src/robot/mocapGait.ts";
 
 const walkSpeed = 2.3;
 
@@ -44,5 +45,23 @@ describe("human gait", () => {
     const thoraxYaw = pose.pelvisYaw + pose.spineYaw;
     expect(pose.pelvisYaw).toBeLessThan(-0.1); // right hip forward at right heel strike
     expect(thoraxYaw).toBeGreaterThan(0.1); // shoulders the other way
+  });
+});
+
+describe("mocap gait", () => {
+  it("keeps feet above the floor and the stance foot nearly planted", () => {
+    const pose = emptyPose();
+    const stride = mocapStride(walkSpeed, 0, walkSpeed);
+    for (let phase = 0; phase < 1; phase += 0.01) {
+      mocapPose(phase, 0, 1, walkSpeed, walkSpeed, pose);
+      for (const f of pose.feet) expect(f.y + footLowest(f.pitch)).toBeGreaterThan(-1e-6);
+    }
+    // Right foot mid-stance (captured data, so allow a little slip).
+    const zs: number[] = [];
+    for (let phase = 0.15; phase <= 0.35; phase += 0.05) {
+      mocapPose(phase, 0, 1, walkSpeed, walkSpeed, pose);
+      zs.push(pose.feet[0].z + phase * stride);
+    }
+    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(0.03);
   });
 });
