@@ -30,7 +30,8 @@ try {
     document.querySelector(".touch-ui")?.remove();
   });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  await page.screenshot({ path: join(ROOT, "dist", "og.png") });
+  // Software-rendered CI frames at this size can take well over 30 s.
+  await page.screenshot({ path: join(ROOT, "dist", "og.png"), timeout: 300_000 });
   await b.close();
   console.log("wrote dist/og.png");
 } finally {
