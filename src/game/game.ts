@@ -17,7 +17,8 @@ import { createEnvironment, type Environment } from "../render/environment.ts";
 import { AdaptiveResolution } from "../render/adaptiveResolution.ts";
 import { reflections as reflectionConfig } from "../config/graphics.ts";
 import { createRobot, type RobotRig } from "../robot/robotModel.ts";
-import { createRimLight } from "../render/rimLight.ts";
+import { addRimLine } from "../render/rimLight.ts";
+import { sunDirection } from "../render/environment.ts";
 import { RobotAnimator } from "../robot/robotAnimator.ts";
 
 export interface GameOptions {
@@ -65,7 +66,6 @@ export class Game {
   private prev = { x: 0, y: 0, z: 0, yaw: 0 };
   private time = 0;
   private frames = 0;
-  private rim: ReturnType<typeof createRimLight>;
   private cpuMs = 0;
   private landedAccum = 0;
   private jumpedAccum = false;
@@ -110,8 +110,7 @@ export class Game {
     this.camera = new FollowCamera(scene, 0);
     this.camera.snap(this.followTarget());
     const rm = this.robot.materials;
-    this.rim = createRimLight(scene, this.camera.camera, this.robot.meshes as AbstractMesh[], [rm.shell, rm.accent, rm.joint, rm.visor]);
-    this.rim.update();
+    addRimLine([rm.shell, rm.accent, rm.joint, rm.visor], sunDirection());
 
     // Screen-space reflections are loaded on demand so tiers without SSR never download it.
     this.reflectionsReady =
@@ -242,7 +241,6 @@ export class Game {
     ft.y = ry;
     ft.z = rz;
     this.camera.update(input, ft, dt);
-    this.rim.update();
     this.env.follow(rx, ry, rz, 0);
 
     for (const f of this.onFrame) f(dt);

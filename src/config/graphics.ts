@@ -50,17 +50,21 @@ export const lighting = {
   sunAzimuth: -2.45,
   sunIntensity: 3.6,
   hemiIntensity: 0.5,
-  /** Camera-relative back light on the robot only: a bright rim on its silhouette. */
+  /**
+   * Rim line on the robot: a sharp, thin Fresnel edge (not a glow), lightly modulated by
+   * a camera-relative back light and the sun. See src/render/rimLight.ts.
+   */
   rim: {
-    intensity: 7,
-    color: [1.0, 0.92, 0.82],
-    /** Downward tilt of the rim light (radians). */
-    elevation: 0.45,
-    /** Sideways bias (0 = straight behind; ± favours the right/left edge). */
-    sideBias: 0.25,
-    /** Grazing-angle sheen on the robot materials (makes the rim crisp). */
-    sheen: 1,
-    sheenRoughness: 0.35,
+    color: [1.0, 0.93, 0.84],
+    intensity: 0.75,
+    /** Edge band on (1 − N·V): closer to 1 = thinner line; a small gap = sharper. */
+    edgeStart: 0.8,
+    edgeEnd: 0.86,
+    /** Back-light direction in screen space (x: right, y: up). */
+    side: 0.6,
+    up: 0.8,
+    /** 0 = uniform line, 1 = fully driven by the light direction. */
+    lightInfluence: 0.55,
   },
   exposure: 1.0,
   contrast: 1.0,
