@@ -119,7 +119,7 @@ export const floor = {
    */
   /** Contact shadow blob under the robot. */
   blobColor: [0.0, 0.0, 0.0],
-  blobOpacity: 0.92,
+  blobOpacity: 0.7,
   coat: { intensity: 1, roughness: 0.0, indexOfRefraction: 1.5 },
   /**
    * Bump on the grid lines only: each line is a raised, rounded bead (tiles stay flat).
