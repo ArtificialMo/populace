@@ -248,12 +248,15 @@ function buildPanel() {
   document.body.append(overlay);
 
   let loaded = false;
+  // Logical open state (the is-open class is added a frame later, for the slide-in transition).
+  let opened = false;
   const api = {
     onToggle: (_open: boolean) => {},
     get isOpen() {
-      return overlay.classList.contains("is-open");
+      return opened;
     },
     open() {
+      opened = true;
       overlay.hidden = false;
       requestAnimationFrame(() => overlay.classList.add("is-open"));
       api.onToggle(true);
@@ -264,13 +267,16 @@ function buildPanel() {
       close.focus();
     },
     close() {
-      if (overlay.hidden) return;
+      if (!opened) return;
+      opened = false;
       overlay.classList.remove("is-open");
       api.onToggle(false);
-      setTimeout(() => (overlay.hidden = true), 250);
+      setTimeout(() => {
+        if (!opened) overlay.hidden = true;
+      }, 250);
     },
     toggle() {
-      if (overlay.hidden) api.open();
+      if (!opened) api.open();
       else api.close();
     },
   };
