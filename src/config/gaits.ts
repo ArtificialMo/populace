@@ -53,36 +53,39 @@ export interface GaitStyle {
   human: number;
   /** 1 = drive the body with captured human motion (src/robot/mocapGait.ts). */
   mocap: number;
+  /** 1 = drive the body with the robot gait model (src/robot/robotGait.ts). */
+  robot: number;
 }
 
 export const gaits: readonly GaitStyle[] = [
   {
     id: "natural",
     name: "Natural",
-    blurb: "Human-like: swivelling hips, counter-twisting torso swaying over each step, big loose arm swing, heel-toe roll.",
+    blurb: "Human-like: heel-toe roll, weight shift, counter-rotating shoulders, loose arms.",
     stride: 1.06,
     lift: 0.85,
     bob: 0.8,
-    armSwing: 1.2,
+    armSwing: 0.85,
     elbowBend: 0.08,
-    pelvisYaw: 0.34,
-    pelvisRoll: 0.12,
-    lateralShift: 0.03,
+    pelvisYaw: 0.15,
+    pelvisRoll: 0.06,
+    lateralShift: 0.014,
     waddle: 0.0,
     heelToe: 1,
     swingEase: 1,
     footfall: 0.25,
     stepSquash: 0.12,
-    headStabilize: 0.6,
+    headStabilize: 0.75,
     armLag: 2.2,
     crouch: 1,
-    torsoTwist: 1.85,
+    torsoTwist: 1.7,
     lean: 0.03,
     headNod: 0.02,
     human: 0,
     mocap: 0,
-    torsoSway: 0.07,
-    armCross: 0.18,
+    robot: 0,
+    torsoSway: 0,
+    armCross: 0,
   },
   {
     id: "bouncy",
@@ -109,6 +112,7 @@ export const gaits: readonly GaitStyle[] = [
     headNod: 0.09,
     human: 0,
     mocap: 0,
+    robot: 0,
     torsoSway: 0.05,
     armCross: 0.12,
   },
@@ -137,6 +141,7 @@ export const gaits: readonly GaitStyle[] = [
     headNod: 0.0,
     human: 0,
     mocap: 0,
+    robot: 0,
     torsoSway: 0.02,
     armCross: 0.04,
   },
@@ -166,6 +171,7 @@ export const gaits: readonly GaitStyle[] = [
     headNod: 0.01,
     human: 1,
     mocap: 0,
+    robot: 0,
     torsoSway: 0,
     armCross: 0,
   },
@@ -195,6 +201,37 @@ export const gaits: readonly GaitStyle[] = [
     headNod: 0.01,
     human: 0,
     mocap: 1,
+    robot: 0,
+    torsoSway: 0,
+    armCross: 0,
+  },
+  {
+    id: "robot",
+    name: "Robot",
+    blurb: "A modern humanoid robot: hips shift its weight, chest and head gyro-steady, feet set down flat, crisp arm swing, scanning glances.",
+    // Motion comes from `robotGait` below; only footfall/head values here are used.
+    stride: 1,
+    lift: 1,
+    bob: 1,
+    armSwing: 1,
+    elbowBend: 0,
+    pelvisYaw: 0,
+    pelvisRoll: 0,
+    lateralShift: 0,
+    waddle: 0,
+    heelToe: 0,
+    swingEase: 1,
+    footfall: 0.32,
+    stepSquash: 0,
+    headStabilize: 1,
+    armLag: 0,
+    crouch: 1,
+    torsoTwist: 0,
+    lean: 0,
+    headNod: 0,
+    human: 0,
+    mocap: 0,
+    robot: 1,
     torsoSway: 0,
     armCross: 0,
   },
@@ -282,4 +319,41 @@ export const mocapGait = {
   maxFootPitch: 1.1,
   headLevel: 0.85,
   headStabilize: 0.35,
+} as const;
+
+/**
+ * ROBOT GAIT (style 6): natural, but a machine. Implementation: src/robot/robotGait.ts.
+ * Pairs are { walk, run }. Angles in radians, distances in metres.
+ */
+export const robotGait = {
+  /** Longer double support than a person: stable, deliberate. */
+  duty: { walk: 0.58, run: 0.38 },
+  /** Bent-knee gait (the body glides at near-constant height). */
+  crouch: { walk: 0.065, run: 0.085 },
+  reachUse: 0.92,
+  slowStride: 0.5,
+  bob: { walk: 0.004, run: 0.012 },
+  /** Hips carry the weight over each stance foot (how humanoid robots balance). */
+  lateral: { walk: 0.032, run: 0.012 },
+  /** >1 holds the weight over each foot and moves across crisply. */
+  shiftSharpness: 1.8,
+  pelvisYaw: { walk: 0.1, run: 0.08 },
+  /** How much of the hip swivel reaches the chest (0 = perfectly gyro-stabilised). */
+  chestFollow: 0.15,
+  lean: { walk: 0.05, run: 0.14 },
+  /** Swing foot lift (carried flat). */
+  lift: { walk: 0.05, run: 0.11 },
+  /** Size of the heel-toe roll at contact / lift-off. rad */
+  heelToe: { walk: 0.22, run: 0.35 },
+  stepWidth: { walk: 0.085, run: 0.07 },
+  toeOut: 0,
+  armSwing: { walk: 0.34, run: 0.75 },
+  /** >1 squares the arm swing (holds, then reverses crisply). */
+  armSharpness: 1.6,
+  armLag: 0.02,
+  armSpread: { walk: 0.12, run: 0.16 },
+  /** Elbows held at a fixed bend. rad */
+  elbow: { walk: 0.5, run: 1.4 },
+  /** Scanning glances while moving: max yaw, seconds between glances, response (Hz). */
+  scan: { amplitude: 0.32, minInterval: 1.2, maxInterval: 3, frequency: 6 },
 } as const;

@@ -3,6 +3,7 @@ import { humanPose, humanStride, humanDuty, footLowest, humanMaxSweep } from "..
 import { emptyPose } from "../../src/robot/locoPose.ts";
 import { RIG } from "../../src/robot/rig.ts";
 import { mocapPose, mocapStride } from "../../src/robot/mocapGait.ts";
+import { robotPose, robotStride, robotDuty, robotMaxSweep } from "../../src/robot/robotGait.ts";
 
 const walkSpeed = 2.3;
 
@@ -64,4 +65,25 @@ describe("mocap gait", () => {
     }
     expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(0.03);
   });
+});
+
+describe("robot gait", () => {
+  for (const run of [0, 1]) {
+    const stride = robotStride(run ? 5.8 : walkSpeed, run, walkSpeed);
+    const duty = robotDuty(run);
+    it(`plants flat feet, clears the floor, keeps the chest steady (run=${run})`, () => {
+      const pose = emptyPose();
+      expect(duty * stride).toBeLessThanOrEqual(robotMaxSweep(run));
+      const zs: number[] = [];
+      for (let phase = 0; phase < 1; phase += 0.005) {
+        robotPose(phase, run, 1, stride, pose);
+        for (const f of pose.feet) expect(f.y + footLowest(f.pitch)).toBeGreaterThan(-1e-6);
+        expect(Math.abs(pose.pelvisYaw + pose.spineYaw)).toBeLessThan(0.03); // gyro-stable chest
+        expect(pose.pelvisRoll).toBe(0); // level hips
+        const u = phase / duty;
+        if (u > 0.15 && u < 0.8) zs.push(pose.feet[0].z + phase * stride);
+      }
+      expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(1e-6);
+    });
+  }
 });

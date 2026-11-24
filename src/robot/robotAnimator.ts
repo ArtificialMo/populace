@@ -6,6 +6,8 @@ import { solveLeg3D } from "./legIK.ts";
 import { emptyPose, blendPose, type LocoPose } from "./locoPose.ts";
 import { humanPose, humanStride } from "./humanGait.ts";
 import { mocapPose, mocapStride } from "./mocapGait.ts";
+import { robotPose, robotStride } from "./robotGait.ts";
+import { robotGait as RG } from "../config/gaits.ts";
 import { gaits, defaultGait, type GaitStyle } from "../config/gaits.ts";
 
 type GaitNumbers = Omit<GaitStyle, "id" | "name" | "blurb">;
@@ -80,6 +82,11 @@ export class RobotAnimator {
   private readonly poseA = emptyPose();
   private readonly poseB = emptyPose();
   private readonly poseC = emptyPose();
+  private readonly poseD = emptyPose();
+  /** Robot style: quick scanning glances. */
+  private scanTimer = 1.5;
+  private scanTarget = 0;
+  private readonly scan = new Spring(0, 6, 0.85);
   private readonly pose = emptyPose();
   private readonly footTmp = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0 };
 
@@ -112,12 +119,14 @@ export class RobotAnimator {
     // Style weights (they blend for ~0.4 s when the player switches styles).
     const wHuman = clamp01(g.human);
     const wMocap = clamp01(g.mocap);
-    const wParam = Math.max(0, 1 - wHuman - wMocap);
+    const wRobot = clamp01(g.robot);
+    const wParam = Math.max(0, 1 - wHuman - wMocap - wRobot);
     const paramStride = lerp(A.walkStride, A.runStride, run) * g.stride;
     const stride =
       (wParam > 0.001 ? wParam * paramStride : 0) +
       (wHuman > 0.001 ? wHuman * humanStride(speed, run, movement.walkSpeed) : 0) +
-      (wMocap > 0.001 ? wMocap * mocapStride(speed, run, movement.walkSpeed) : 0);
+      (wMocap > 0.001 ? wMocap * mocapStride(speed, run, movement.walkSpeed) : 0) +
+      (wRobot > 0.001 ? wRobot * robotStride(speed, run, movement.walkSpeed) : 0);
     const targetAmp = s.grounded ? smoothstep(0.02, 0.7, speed) : 0;
     this.amp = damp(this.amp, targetAmp, targetAmp > this.amp ? 12 : 7, dt);
     if (s.grounded) this.phase = (this.phase + (speed / stride) * dt) % 1;
@@ -191,6 +200,7 @@ export class RobotAnimator {
     }
     if (wHuman > 0.001) mix(humanPose(this.phase, run, this.amp, stride, this.poseB), wHuman);
     if (wMocap > 0.001) mix(mocapPose(this.phase, run, this.amp, speed, movement.walkSpeed, this.poseC), wMocap);
+    if (wRobot > 0.001) mix(robotPose(this.phase, run, this.amp, stride, this.poseD), wRobot);
     if (pose === null) pose = this.paramPose(g, p, run, duty, sweep, lift, crouchNow, dt);
 
     // ---- Pelvis ----
@@ -250,6 +260,14 @@ export class RobotAnimator {
       lookYaw = noise1(t * 0.22, 9) * 0.4 * idleW;
     }
     // Keep the gaze forward: cancel the net shoulder yaw (pelvis swivel + torso counter-twist).
+    // Robot style: quick scanning glances while on the move (eyes follow via lookYaw).
+    this.scanTimer -= dt;
+    if (this.scanTimer <= 0) {
+      this.scanTimer = RG.scan.minInterval + this.rand() * (RG.scan.maxInterval - RG.scan.minInterval);
+      this.scanTarget = this.rand() < 0.35 ? 0 : (this.rand() * 2 - 1) * RG.scan.amplitude;
+    }
+    this.scan.frequency = RG.scan.frequency;
+    lookYaw += this.scan.update(this.scanTarget * this.amp * (still ? 0 : 1), dt) * g.robot;
     // Gait cancellation is applied directly (springs at ~2 Hz would lag a ~3 Hz gait and
     // make the head wobble); the springs only smooth deliberate looks.
     const hy = this.headYaw.update(lookYaw, dt) - (r.pelvis.rotation.y + r.spine.rotation.y) * 0.95;
