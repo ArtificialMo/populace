@@ -207,3 +207,11 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Short screens (phones in landscape): keep the top-right corner clear of the jump button. */
+@media (max-height: 520px) {
+  .perf { min-width: 0; padding: 5px 8px; }
+  .perf__row:not(:first-child) { display: none; }
+  .gait__label, .gait__name { display: none; }
+  .gait { padding: 3px; }
+}
