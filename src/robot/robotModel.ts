@@ -2,6 +2,8 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateCapsule } from "@babylonjs/core/Meshes/Builders/capsuleBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import { CreateTube } from "@babylonjs/core/Meshes/Builders/tubeBuilder";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -52,6 +54,10 @@ export interface RobotRig {
   neck: TransformNode;
   head: TransformNode;
   antenna: TransformNode;
+  /** Bendy antenna: chained segments, base → tip. Each bends a little more than the last. */
+  antennaSegments: TransformNode[];
+  /** Coil spring at the antenna base (scaled on Y to squash and stretch). */
+  antennaCoil: TransformNode;
   eyes: Mesh[];
   eyeRoot: TransformNode;
   legs: [LegRig, LegRig];
@@ -129,9 +135,13 @@ export function createRobot(scene: Scene): RobotRig {
   // ---- Legs ----
   const makeLeg = (side: 1 | -1): LegRig => {
     const hip = node(`hip${side}`, pelvis, side * RIG.hipWidth, -0.02, 0);
+    // Hip ball: tucks the thigh into the pelvis so the leg reads as attached.
+    add(CreateSphere(`hipBall${side}`, { diameter: 0.1, segments: 12 }, scene), hip, materials.joint);
     add(CreateCapsule(`thigh${side}`, { radius: 0.042, height: RIG.thigh + 0.06, tessellation: 14, subdivisions: 1 }, scene), hip, materials.joint, 0, -RIG.thigh / 2, 0);
     const knee = node(`knee${side}`, hip, 0, -RIG.thigh, 0);
-    add(CreateSphere(`kneeCap${side}`, { diameter: 0.075, segments: 10 }, scene), knee, materials.shell, 0, 0, 0.006);
+    // Knee: a chunky joint ball wider than both segments, plus a shell cap at the front.
+    add(CreateSphere(`kneeBall${side}`, { diameter: 0.108, segments: 14 }, scene), knee, materials.joint);
+    add(CreateSphere(`kneeCap${side}`, { diameter: 0.088, segments: 12 }, scene), knee, materials.shell, 0, 0, 0.022);
     add(CreateCapsule(`shin${side}`, { radius: 0.045, height: RIG.shin + 0.05, tessellation: 14, subdivisions: 1 }, scene), knee, materials.shell, 0, -RIG.shin / 2, 0);
     const ankle = node(`ankle${side}`, knee, 0, -RIG.shin, 0);
     add(
@@ -165,9 +175,13 @@ export function createRobot(scene: Scene): RobotRig {
   // ---- Arms ----
   const makeArm = (side: 1 | -1): ArmRig => {
     const shoulder = node(`shoulder${side}`, spine, side * RIG.shoulderWidth, RIG.shoulderHeight, 0);
-    add(CreateSphere(`shoulderBall${side}`, { diameter: 0.085, segments: 12 }, scene), shoulder, materials.joint);
+    // Shoulder: a large joint ball sunk into the torso side, capped with a shell pauldron,
+    // so the arm visibly plugs into the body instead of hovering beside it.
+    add(CreateSphere(`shoulderBall${side}`, { diameter: 0.125, segments: 14 }, scene), shoulder, materials.joint, -side * 0.018, 0, 0);
+    add(createSuperellipsoid(`pauldron${side}`, { rx: 0.07, ry: 0.05, rz: 0.07, e1: 0.7, e2: 0.8, rings: 12, segments: 20 }, scene), shoulder, materials.shell, -side * 0.006, 0.022, 0);
     add(CreateCapsule(`upperArm${side}`, { radius: 0.033, height: RIG.upperArm + 0.04, tessellation: 12, subdivisions: 1 }, scene), shoulder, materials.joint, 0, -RIG.upperArm / 2, 0);
     const elbow = node(`elbow${side}`, shoulder, 0, -RIG.upperArm, 0);
+    add(CreateSphere(`elbowBall${side}`, { diameter: 0.082, segments: 12 }, scene), elbow, materials.joint);
     add(CreateCapsule(`forearm${side}`, { radius: 0.037, height: RIG.forearm + 0.04, tessellation: 12, subdivisions: 1 }, scene), elbow, materials.shell, 0, -RIG.forearm / 2, 0);
     const hand = node(`hand${side}`, elbow, 0, -RIG.forearm, 0);
     add(createSuperellipsoid(`mitt${side}`, { rx: 0.05, ry: 0.058, rz: 0.048, e1: 0.8, e2: 0.8, rings: 14, segments: 20 }, scene), hand, materials.shell, 0, -0.03, 0);
@@ -223,8 +237,30 @@ export function createRobot(scene: Scene): RobotRig {
     add(createSuperellipsoid(`vent${i}`, { rx: 0.075, ry: 0.012, rz: 0.03, e1: 0.5, e2: 0.5, rings: 8, segments: 16 }, scene), head, materials.joint, 0, 0.04 + i * 0.045, -0.262);
   }
   const antenna = node("antenna", head, 0.06, 0.235, -0.02);
-  add(CreateCylinder("antennaStalk", { diameterTop: 0.014, diameterBottom: 0.02, height: 0.16, tessellation: 10 }, scene), antenna, materials.joint, 0, 0.08, 0);
-  add(CreateSphere("antennaTip", { diameter: 0.055, segments: 12 }, scene), antenna, materials.accent, 0, 0.17, 0);
+  // Socket + coil spring: the antenna sits on a little helical spring so it can boing.
+  add(CreateCylinder("antennaSocket", { diameter: 0.05, height: 0.02, tessellation: 16 }, scene), antenna, materials.joint, 0, 0.005, 0);
+  const antennaCoil = node("antennaCoil", antenna, 0, 0.012, 0);
+  const COIL_H = 0.05;
+  const coilPath: Vector3[] = [];
+  for (let i = 0; i <= 96; i++) {
+    const a = (i / 96) * Math.PI * 2 * 4.5;
+    coilPath.push(new Vector3(Math.cos(a) * 0.014, (i / 96) * COIL_H, Math.sin(a) * 0.014));
+  }
+  add(CreateTube("antennaSpring", { path: coilPath, radius: 0.0042, tessellation: 6, cap: 2 }, scene), antennaCoil, materials.accent);
+  // Three chained stalk segments: rotations accumulate down the chain, so the stalk curves.
+  const SEG = 0.05;
+  const antennaSegments: TransformNode[] = [];
+  let parent: TransformNode = antennaCoil;
+  let y = COIL_H;
+  for (let i = 0; i < 3; i++) {
+    const seg = node(`antennaSeg${i}`, parent, 0, y, 0);
+    const dTop = 0.017 - i * 0.003;
+    add(CreateCylinder(`antennaStalk${i}`, { diameterTop: dTop - 0.003, diameterBottom: dTop, height: SEG + 0.004, tessellation: 10 }, scene), seg, materials.joint, 0, SEG / 2, 0);
+    antennaSegments.push(seg);
+    parent = seg;
+    y = SEG;
+  }
+  add(CreateSphere("antennaTip", { diameter: 0.055, segments: 12 }, scene), parent, materials.accent, 0, SEG + 0.02, 0);
 
-  return { root, pelvis, spine, neck, head, antenna, eyes, eyeRoot, legs, arms, meshes, materials };
+  return { root, pelvis, spine, neck, head, antenna, antennaSegments, antennaCoil, eyes, eyeRoot, legs, arms, meshes, materials };
 }

@@ -42,8 +42,13 @@ export class RobotAnimator {
   private headPitch = new Spring(0, 3.1, 0.38);
   private headYaw = new Spring(0, 1.8, 0.75);
   private headRoll = new Spring(0, 2.6, 0.45);
-  private antPitch = new Spring(0, 2.6, 0.12);
-  private antRoll = new Spring(0, 2.4, 0.12);
+  // Antenna: base sway (slow, loose), tip whip (faster, lags the base) and coil squash.
+  private antPitch = new Spring(0, 2.2, 0.07);
+  private antRoll = new Spring(0, 2.0, 0.07);
+  private antTipPitch = new Spring(0, 3.6, 0.09);
+  private antTipRoll = new Spring(0, 3.4, 0.09);
+  private antCoil = new Spring(1, 5.5, 0.1);
+  private lastHeadYaw = 0;
   private eyeScale = new Spring(1, 7, 0.6);
   private eyeShift = new Spring(0, 4, 0.9);
   private idleTime = 0;
@@ -195,13 +200,39 @@ export class RobotAnimator {
     r.neck.rotation.set(hp * 0.5, hy * 0.4, hr * 0.4);
     r.head.rotation.set(hp * 0.5, hy * 0.6, hr * 0.6);
 
-    // ---- Antenna: underdamped spring driven by motion ----
+    // ---- Antenna: bendy stalk on a coil spring, driven by motion ----
+    // Base springs follow body motion; tip springs chase the base so the stalk whips.
     const jerk = (s.forwardAccel - this.lastForwardAccel) * 0.002;
     this.lastForwardAccel = s.forwardAccel;
-    this.antPitch.impulse(-jerk * 6);
-    const ap = this.antPitch.update(lean * 0.8 - s.vy * 0.015 + bob * 4, dt);
-    const ar = this.antRoll.update(-bank * 1.2 + (r.pelvis.rotation.z + r.spine.rotation.z) * 2, dt);
-    r.antenna.rotation.set(clamp(ap, -0.9, 0.9), 0, clamp(ar, -0.8, 0.8));
+    this.antPitch.impulse(-jerk * 9);
+    const headYawVel = dt > 0 ? (r.head.rotation.y - this.lastHeadYaw) / dt : 0;
+    this.lastHeadYaw = r.head.rotation.y;
+    this.antRoll.impulse(-headYawVel * 0.04);
+    if (s.jumped) {
+      this.antPitch.impulse(2.2);
+      this.antCoil.impulse(-3.5);
+    }
+    if (s.landed > 0.5) {
+      const k = clamp01(s.landed / 10);
+      this.antPitch.impulse(-3.5 * k);
+      this.antTipPitch.impulse(-5 * k);
+      this.antCoil.impulse(-6 * k);
+    }
+    const ap = clamp(this.antPitch.update(lean * 1.3 - s.vy * 0.03 + bob * 7, dt), -1.1, 1.1);
+    const ar = clamp(this.antRoll.update(-bank * 1.8 + (r.pelvis.rotation.z + r.spine.rotation.z) * 2.5, dt), -1, 1);
+    const tp = clamp(this.antTipPitch.update(ap, dt), -1.4, 1.4);
+    const tr = clamp(this.antTipRoll.update(ar, dt), -1.3, 1.3);
+    // Coil: squash on landing, stretch on take-off; also leans a little with the base.
+    const coil = clamp(this.antCoil.update(1 + clamp(s.vy * 0.01, -0.1, 0.12), dt), 0.45, 1.6);
+    r.antennaCoil.scaling.y = coil;
+    r.antennaCoil.rotation.set(ap * 0.35, 0, ar * 0.35);
+    // Spread the bend over the segments: base carries the sway, upper segments the whip.
+    const segs = r.antennaSegments;
+    const wBase = [0.25, 0.2, 0.15];
+    const wTip = [0.0, 0.2, 0.35];
+    for (let i = 0; i < segs.length; i++) {
+      segs[i]!.rotation.set(ap * wBase[i]! + (tp - ap) * wTip[i]! * 2.2, 0, ar * wBase[i]! + (tr - ar) * wTip[i]! * 2.2);
+    }
 
     // ---- Eyes: blinks and expressions ----
     let expr: Expression = "neutral";

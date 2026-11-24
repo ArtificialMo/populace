@@ -36,7 +36,7 @@ export function createReflections(
   ssr.blurDispersionStrength = R.blurDispersionStrength[quality];
   ssr.blurDownsample = 1;
   ssr.enableSmoothReflections = quality === "high";
-  ssr.useFresnel = true;
+  ssr.useFresnel = R.useFresnel;
   ssr.attenuateScreenBorders = true;
   ssr.attenuateIntersectionDistance = true;
   ssr.attenuateIntersectionIterations = true;

@@ -11,7 +11,8 @@ export const palette = {
   /** Colour of the haze just below the horizon line (ground fog). */
   fog: [0.92, 0.78, 0.66],
   sunColor: [1.0, 0.86, 0.7],
-  ground: [0.66, 0.55, 0.45],
+  /** Floor tile albedo: dark warm graphite so reflections of the robot and sky read clearly. */
+  ground: [0.022, 0.02, 0.019],
   groundLine: [0.42, 0.33, 0.27],
   hemiSky: [0.55, 0.66, 0.92],
   hemiGround: [0.8, 0.6, 0.45],
@@ -20,6 +21,27 @@ export const palette = {
   robotJoint: [0.05, 0.055, 0.065],
   robotVisor: [0.008, 0.01, 0.014],
   robotEyes: [0.55, 0.95, 1.0],
+} as const;
+
+/**
+ * CLOUDS — volumetric, ray-marched in the sky shader (src/render/sky.ts).
+ * Cost scales with `steps` × sky pixels; adaptive resolution absorbs it on slow GPUs.
+ */
+export const clouds = {
+  enabled: true,
+  /** 0 = clear sky, 1 = overcast. */
+  coverage: 0.5,
+  /** Optical density multiplier (higher = whiter, more opaque cores). */
+  density: 2.6,
+  /** Cloud slab altitude in metres. */
+  base: 1400,
+  top: 2600,
+  /** Noise frequency (1 / metres): smaller = bigger clouds. */
+  noiseScale: 0.00055,
+  /** Drift speed in m/s. */
+  wind: 14,
+  /** Ray-march samples through the slab. */
+  steps: 28,
 } as const;
 
 export const lighting = {
@@ -73,9 +95,9 @@ export const performance = {
 export const floor = {
   /** Size of one texture tile in metres (major grid spacing). Minor lines every metre. */
   tileSize: 4,
-  tileRoughness: 0.18,
+  tileRoughness: 0.06,
   /** Lacquered finish: dielectric reflectance multiplier (1 = 4% F0, 4.5 ≈ 18%). Makes the floor mirror the robot. */
-  reflectanceFactor: 4.5,
+  reflectanceFactor: 9,
   /** Inlaid lines: bright, glossy enamel strips with a hint of metal. */
   lineRoughness: 0.08,
   lineMetallic: 0.25,
@@ -86,7 +108,8 @@ export const floor = {
   /** Line widths in texture pixels (512 px per tile → 128 px per metre). */
   minorLineWidth: 3,
   majorLineWidth: 6,
-  environmentIntensity: 0.75,
+  /** Sky (IBL) reflection on the floor. Low so grazing-angle Fresnel doesn't wash the dark floor out. */
+  environmentIntensity: 0.42,
 } as const;
 
 /**
@@ -105,7 +128,9 @@ export const reflections = {
    * smears across the floor/sky depth edge and draws a visible line on the horizon.
    */
   blurDispersionStrength: { low: 0, medium: 0, high: 0 },
-  strength: 0.95,
+  strength: 2.4,
+  /** Fresnel boost at grazing angles. Off: it washed the dark floor out to sky colour. */
+  useFresnel: false,
   /** World-space ray length. m */
   maxDistance: 12,
   /** Ray-march step in screen pixels (larger = faster, coarser). */

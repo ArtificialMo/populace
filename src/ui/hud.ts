@@ -63,6 +63,9 @@ export function mountHud(): Hud {
   const title = h("span", "brand__title", build.title);
   mark.append(word, chip, title);
   bar.append(mark);
+  const perf = h("div", "perf");
+  perf.setAttribute("aria-hidden", "true");
+  bar.append(perf);
   root.append(bar);
 
   if (isArchivedView()) {
@@ -105,12 +108,53 @@ export function mountHud(): Hud {
         if (game.controller.speed > 0.5) moved += dt;
         if (moved > 2.5) hint.classList.add("is-hidden");
       });
+      startPerfOverlay(game, perf);
       panel.onToggle = (open) => {
         game.input.enabled = !open;
         if (open && document.pointerLockElement) document.exitPointerLock();
       };
     },
   };
+}
+
+/**
+ * Small performance readout (top right): FPS, average frame time, 1% low, CPU time,
+ * render scale and draw calls. Measured from real wall-clock frame intervals and
+ * refreshed twice a second so it stays cheap and readable.
+ */
+function startPerfOverlay(game: Game, el: HTMLElement): void {
+  const [fps, avgEl, low, cpu, scale, draws] = ["FPS", "avg", "1% low", "CPU", "scale", "draws"].map((label) => {
+    const row = h("div", "perf__row");
+    const value = h("span", "perf__value", "–");
+    row.append(h("span", "perf__label", label), value);
+    el.append(row);
+    return value;
+  });
+  const intervals: number[] = [];
+  let last = performance.now();
+  let lastPaint = last;
+  const tick = (now: number) => {
+    intervals.push(now - last);
+    last = now;
+    if (now - lastPaint >= 500 && intervals.length > 0) {
+      lastPaint = now;
+      const sum = intervals.reduce((a, b) => a + b, 0);
+      const avg = sum / intervals.length;
+      const sorted = [...intervals].sort((a, b) => b - a);
+      const worst = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.01))] ?? avg;
+      const s = game.stats();
+      fps!.textContent = String(Math.round(1000 / avg));
+      avgEl!.textContent = `${avg.toFixed(1)} ms`;
+      low!.textContent = `${Math.round(1000 / worst)} fps`;
+      cpu!.textContent = `${s.cpuMs.toFixed(2)} ms`;
+      scale!.textContent = `${Math.round(s.renderScale * 100)}%`;
+      draws!.textContent = String(s.drawCalls);
+      el.dataset.tier = avg <= 1000 / 55 ? "good" : avg <= 1000 / 30 ? "ok" : "bad";
+      intervals.length = 0;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 function buildPanel() {
