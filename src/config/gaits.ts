@@ -49,6 +49,8 @@ export interface GaitStyle {
   armCross: number;
   /** Little forward head nod on each step. rad */
   headNod: number;
+  /** 1 = drive the body with the first-principles human model (src/robot/humanGait.ts). */
+  human: number;
 }
 
 export const gaits: readonly GaitStyle[] = [
@@ -75,6 +77,7 @@ export const gaits: readonly GaitStyle[] = [
     torsoTwist: 1.85,
     lean: 0.03,
     headNod: 0.02,
+    human: 0,
     torsoSway: 0.07,
     armCross: 0.18,
   },
@@ -101,6 +104,7 @@ export const gaits: readonly GaitStyle[] = [
     torsoTwist: 1.4,
     lean: 0.0,
     headNod: 0.09,
+    human: 0,
     torsoSway: 0.05,
     armCross: 0.12,
   },
@@ -127,9 +131,92 @@ export const gaits: readonly GaitStyle[] = [
     torsoTwist: 0.4,
     lean: 0.06,
     headNod: 0.0,
+    human: 0,
     torsoSway: 0.02,
     armCross: 0.04,
+  },
+  {
+    id: "human",
+    name: "Human",
+    blurb: "First-principles human gait: heel-to-toe roll, pendulum pelvis, hip swivel and drop, counter-twisting trunk, lagging arm swing.",
+    // Motion comes from `humanGait` below; only footfall/head values here are used.
+    stride: 1,
+    lift: 1,
+    bob: 1,
+    armSwing: 1,
+    elbowBend: 0,
+    pelvisYaw: 0,
+    pelvisRoll: 0,
+    lateralShift: 0,
+    waddle: 0,
+    heelToe: 0,
+    swingEase: 1,
+    footfall: 0.12,
+    stepSquash: 0.06,
+    headStabilize: 0.35,
+    armLag: 0,
+    crouch: 1,
+    torsoTwist: 0,
+    lean: 0,
+    headNod: 0.01,
+    human: 1,
+    torsoSway: 0,
+    armCross: 0,
   },
 ];
 
 export const defaultGait = 0;
+
+/**
+ * HUMAN GAIT (style 4): a first-principles model of human walking and running,
+ * retuned for the robot's proportions. Pairs are { walk, run } and blend with speed.
+ * Angles in radians, distances in metres. Implementation: src/robot/humanGait.ts.
+ */
+export const humanGait = {
+  /** Fraction of the cycle each foot is on the ground (walk ≈ 60 %, run ≈ 36 %: flight phase). */
+  duty: { walk: 0.6, run: 0.36 },
+  /** Knee bend while moving (pelvis lowered). */
+  crouch: { walk: 0.035, run: 0.075 },
+  /** Fraction of the legs' geometric reach used for the stance sweep. */
+  reachUse: 0.92,
+  /** Stride at a crawl, as a fraction of full stride (cadence and stride both grow with speed). */
+  slowStride: 0.5,
+  /** Inverted-pendulum bob (walk: high at mid-stance) / spring bob (run: low at mid-stance). */
+  bob: { walk: 0.011, run: 0.024 },
+  /** Side-to-side shift of the pelvis over the stance foot. */
+  lateral: { walk: 0.026, run: 0.008 },
+  /** Pelvic rotation: the swinging leg's hip swivels forward. */
+  pelvisYaw: { walk: 0.22, run: 0.14 },
+  /** Pelvic list: the unsupported side drops. */
+  pelvisRoll: { walk: 0.085, run: 0.05 },
+  /** Shoulder girdle counter-rotation (world space, opposite to the pelvis). */
+  thoraxYaw: { walk: 0.21, run: 0.26 },
+  /** Trunk tilt over the stance foot (world space). */
+  trunkTilt: { walk: 0.085, run: 0.03 },
+  /** Forward trunk lean. */
+  trunkForward: { walk: 0.03, run: 0.12 },
+  /** Shoulder swing amplitude and average backward hang. */
+  armSwing: { walk: 0.5, run: 0.95 },
+  armBack: { walk: 0.06, run: 0.0 },
+  /** Elbow flexion, plus extra on the forward swing. */
+  elbow: { walk: 0.32, run: 1.45 },
+  elbowForward: { walk: 0.4, run: 0.3 },
+  /** Arms lag the legs a little (pendulum), as a fraction of the cycle. */
+  armLag: 0.04,
+  /** Hands swing slightly across the body on the forward swing. */
+  armCross: 0.22,
+  /** Arms carried slightly away from the round torso. */
+  armSpread: { walk: 0.1, run: 0.16 },
+  /** Half distance between the feet (narrower than the hips). */
+  stepWidth: { walk: 0.08, run: 0.06 },
+  toeOut: 0.12,
+  /** Foot angle at heel strike (toes up) and at push-off (heel up). */
+  heelStrike: { walk: -0.3, run: -0.12 },
+  toeOff: { walk: 0.62, run: 0.7 },
+  /** Extra ankle lift in swing, and minimum toe clearance. */
+  swingLift: { walk: 0.045, run: 0.12 },
+  toeClearance: 0.012,
+  /** Head stays level and gaze forward. */
+  headLevel: 0.85,
+  headStabilize: 0.35,
+} as const;

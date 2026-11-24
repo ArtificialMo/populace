@@ -10,6 +10,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { palette } from "../config/graphics.ts";
 import { createSuperellipsoid } from "./shapes.ts";
+import { RIG } from "./rig.ts";
 
 /**
  * The robot boy — an original character built procedurally from rounded
@@ -19,19 +20,7 @@ import { createSuperellipsoid } from "./shapes.ts";
  * Proportions: ~1.35 m tall, head ≈ 37% of body height (chibi), short limbs,
  * coral "sneakers" and ear discs as the signature accent colour.
  */
-export const RIG = {
-  thigh: 0.18,
-  shin: 0.175,
-  ankleHeight: 0.055,
-  hipWidth: 0.085,
-  pelvisHeight: 0.41,
-  shoulderWidth: 0.205,
-  shoulderHeight: 0.27,
-  upperArm: 0.13,
-  forearm: 0.12,
-  neckHeight: 0.375,
-  headCenter: 0.255,
-} as const;
+export { RIG };
 
 export interface LegRig {
   hip: TransformNode;

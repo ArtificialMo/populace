@@ -1,6 +1,10 @@
 import { animation as A, movement } from "../config/tuning.ts";
 import { Spring, TAU, clamp, clamp01, damp, lerp, noise1, smoothstep, angleDelta, rng } from "../core/math.ts";
-import { RIG, type RobotRig, type LegRig } from "./robotModel.ts";
+import { type RobotRig, type LegRig } from "./robotModel.ts";
+import { RIG } from "./rig.ts";
+import { solveLeg3D } from "./legIK.ts";
+import { emptyPose, blendPose, type LocoPose } from "./locoPose.ts";
+import { humanPose, humanStride } from "./humanGait.ts";
 import { gaits, defaultGait, type GaitStyle } from "../config/gaits.ts";
 
 type GaitNumbers = Omit<GaitStyle, "id" | "name" | "blurb">;
@@ -71,6 +75,11 @@ export class RobotAnimator {
   private gait: GaitNumbers = numeric(gaits[defaultGait]!);
   private readonly prevLegPhase = [0, 0.5];
   private readonly armFollow = [new Spring(0, 2.2, 0.55), new Spring(0, 2.2, 0.55)];
+  /** Locomotion poses: parametric styles (A), human model (B), blended result. */
+  private readonly poseA = emptyPose();
+  private readonly poseB = emptyPose();
+  private readonly pose = emptyPose();
+  private readonly footTmp = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0 };
 
   get gaitStyle(): number {
     return this.gaitIndex;
@@ -98,7 +107,8 @@ export class RobotAnimator {
     const g = this.gait;
 
     // ---- Gait phase ----
-    const stride = lerp(A.walkStride, A.runStride, run) * g.stride;
+    const paramStride = lerp(A.walkStride, A.runStride, run) * g.stride;
+    const stride = g.human > 0.001 ? lerp(paramStride, humanStride(speed, run, movement.walkSpeed), g.human) : paramStride;
     const targetAmp = s.grounded ? smoothstep(0.02, 0.7, speed) : 0;
     this.amp = damp(this.amp, targetAmp, targetAmp > this.amp ? 12 : 7, dt);
     if (s.grounded) this.phase = (this.phase + (speed / stride) * dt) % 1;
@@ -143,42 +153,12 @@ export class RobotAnimator {
     const t = s.time;
     const breathe = Math.sin((t * TAU) / 3.4);
 
-    // ---- Pelvis ----
+    // ---- Locomotion pose: parametric styles and/or the human model, blended ----
     const p = this.phase * TAU;
-    const walkBob = Math.cos(2 * (p - duty * Math.PI));
-    const runBob = -Math.cos(2 * (p - duty * Math.PI));
-    const bob = lerp(A.walkBob * walkBob, A.runBob * runBob, run) * this.amp * g.bob;
-    const crouch = crouchNow;
-    const hipDrop = clamp(this.hipDrop.update(0, dt), -A.maxLandingDrop, 0.08);
-    const pelvisY = RIG.pelvisHeight - crouch + bob + hipDrop - idleW * 0.006 * (1 + breathe) + airW * 0.02;
-    r.pelvis.position.y = pelvisY;
-    // Weight shift over the stance foot (leg 0 = +x side is planted for p in 0..π).
-    r.pelvis.position.x = idleW * noise1(t * 0.35, 1) * 0.012 + Math.sin(p) * g.lateralShift * this.amp;
-    r.pelvis.rotation.y = Math.sin(p) * g.pelvisYaw * this.amp;
-    r.pelvis.rotation.z = Math.sin(p) * g.pelvisRoll * this.amp * (1 - run * 0.5) + idleW * noise1(t * 0.3, 2) * 0.025;
-    r.root.rotation.z = bank + Math.sin(p) * g.waddle * this.amp * (1 - run * 0.4);
-
-    // ---- Spine ----
-    const st = this.stretch.update(0, dt);
-    r.spine.rotation.x = lean - accel * 0.2 + g.lean * this.amp;
-    r.spine.rotation.y = -r.pelvis.rotation.y * g.torsoTwist;
-    // Counter the hip drop, then lean the upper body over the stance foot (human side sway).
-    r.spine.rotation.z = -r.pelvis.rotation.z * 0.8 + bank * 0.25 - Math.sin(p) * g.torsoSway * this.amp * (1 - run * 0.4);
-    const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
-    const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
-    r.spine.scaling.set(sxz, sy, sxz);
-
-    // ---- Legs (2-bone IK, root-local sagittal plane) ----
-    const legsAir: Array<[number, number]> = [
-      [0.07, 0.17],
-      [-0.09, 0.08],
-    ];
+    const wHuman = clamp01(g.human);
+    // Footfall events (heel strike = a leg's phase wrapping to 0).
     for (let i = 0; i < 2; i++) {
-      const leg = r.legs[i] as LegRig;
       const lp = (this.phase + (i === 0 ? 0 : 0.5)) % 1;
-      let fz: number;
-      let fy: number;
-      // Footfall: phase wrapped to 0 = heel strike for this leg.
       if (s.grounded && this.amp > 0.3 && lp < this.prevLegPhase[i]!) {
         const w = this.amp * (1 - run * 0.4);
         this.hipDrop.impulse(-0.22 * g.footfall * w);
@@ -188,54 +168,59 @@ export class RobotAnimator {
         this.headPitch.impulse(g.headNod * 12 * w);
       }
       this.prevLegPhase[i] = lp;
-      let stanceRoll = 0;
-      if (lp < duty) {
-        const u = lp / duty;
-        fz = sweep * (0.5 - u);
-        fy = 0;
-        // Heel strike (toes up) at contact, toe-off (heel up) before lift.
-        const heel = u < 0.2 ? 1 - u / 0.2 : 0;
-        const toe = u > 0.72 ? (u - 0.72) / 0.28 : 0;
-        stanceRoll = (0.32 * heel * heel - 0.5 * toe * toe) * g.heelToe * this.amp;
-        fy += toe * toe * 0.025 * g.heelToe * this.amp;
-      } else {
-        const u = easeSwing((lp - duty) / (1 - duty), g.swingEase);
-        const e = 0.5 - 0.5 * Math.cos(Math.PI * u);
-        fz = sweep * (-0.5 + e);
-        fy = lift * Math.sin(Math.PI * Math.pow(u, 0.8));
-      }
-      // In the air, blend to a tucked jump pose (one leg forward, one back).
+    }
+    let pose: LocoPose;
+    if (wHuman >= 0.999) pose = humanPose(this.phase, run, this.amp, stride, this.poseB);
+    else {
+      this.paramPose(g, p, run, duty, sweep, lift, crouchNow, dt);
+      pose = wHuman > 0.001 ? blendPose(this.poseA, humanPose(this.phase, run, this.amp, stride, this.poseB), wHuman, this.pose) : this.poseA;
+    }
+
+    // ---- Pelvis ----
+    const hipDrop = clamp(this.hipDrop.update(0, dt), -A.maxLandingDrop, 0.08);
+    const pelvisY = RIG.pelvisHeight + pose.pelvisY + hipDrop - idleW * 0.006 * (1 + breathe) + airW * 0.02;
+    const bob = pose.bob;
+    r.pelvis.position.y = pelvisY;
+    r.pelvis.position.x = idleW * noise1(t * 0.35, 1) * 0.012 + pose.pelvisX;
+    r.pelvis.rotation.set(pose.pelvisPitch, pose.pelvisYaw, pose.pelvisRoll + idleW * noise1(t * 0.3, 2) * 0.025);
+    r.root.rotation.z = bank + pose.rootRoll;
+
+    // ---- Spine ----
+    const st = this.stretch.update(0, dt);
+    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch, pose.spineYaw, pose.spineRoll + bank * 0.25);
+    const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
+    const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
+    r.spine.scaling.set(sxz, sy, sxz);
+
+    // ---- Legs: 3D IK in pelvis space; in the air, blend to a tucked jump pose ----
+    const legsAir: Array<[number, number]> = [
+      [0.07, 0.17],
+      [-0.09, 0.08],
+    ];
+    for (let i = 0; i < 2; i++) {
+      const f = pose.feet[i]!;
       const air = legsAir[i] as [number, number];
-      fz = lerp(fz, air[0], airW);
-      fy = lerp(fy, air[1] + (s.vy < 0 ? -0.05 : 0), airW);
-      const footPitch = lp >= duty ? -0.35 * Math.sin(Math.PI * ((lp - duty) / (1 - duty))) * this.amp : -stanceRoll;
-      this.solveLeg(leg, fz + 0.012, fy, pelvisY, lerp(footPitch, -0.2, airW));
+      const tgt = this.footTmp;
+      tgt.x = f.x;
+      tgt.z = lerp(f.z, air[0], airW);
+      tgt.y = lerp(f.y, RIG.ankleHeight + air[1] + (s.vy < 0 ? -0.05 : 0), airW);
+      tgt.pitch = lerp(f.pitch, -0.2, airW);
+      tgt.yaw = lerp(f.yaw, 0, airW);
+      solveLeg3D(r.legs[i] as LegRig, r.pelvis, tgt);
     }
 
     // ---- Arms ----
-    const swing = lerp(A.walkArmSwing, A.runArmSwing, run) * this.amp * g.armSwing;
-    for (const arm of r.arms) {
+    for (let i = 0; i < 2; i++) {
+      const arm = r.arms[i]!;
+      const a = pose.arms[i]!;
       const sideSign = arm.side;
-      const ph = arm.side === 1 ? p + Math.PI : p; // opposite to same-side leg
-      const fwdRaw = -Math.cos(ph) * swing;
-      // Follow-through: arms trail the body slightly (spring), or stay rigid for servo.
-      const follow = this.armFollow[sideSign === 1 ? 0 : 1]!;
-      follow.frequency = Math.max(g.armLag, 0.5);
-      const fwdSpring = follow.update(fwdRaw, dt);
-      const fwd = lerp(fwdRaw, fwdSpring, clamp01(g.armLag / 2));
       const idleSway = idleW * (noise1(t * 0.5, sideSign + 5) * 0.05 + breathe * 0.02);
-      const groundPitch = -fwd + lean * 0.3 + idleSway;
-      const groundSpread = sideSign * (0.11 + run * 0.06 + idleW * 0.03);
-      const groundElbow = -(g.elbowBend * this.amp + lerp(0.28, 1.25, run) * Math.max(this.amp, 0.25) + Math.max(0, fwd) * 0.4 + 0.15 * (1 - this.amp));
       // In the air: arms up and out, flailing a little on the way down.
       const flail = s.vy < 0 ? Math.sin(t * 22 + sideSign) * 0.12 : 0;
-      const airPitch = -0.7 + flail;
-      const airSpread = sideSign * (1.05 + flail);
-      arm.shoulder.rotation.x = lerp(groundPitch, airPitch, airW);
-      arm.shoulder.rotation.z = lerp(groundSpread, airSpread, airW);
-      // Arms swing a little across the body as the shoulders twist.
-      arm.shoulder.rotation.y = lerp(-fwd * g.armCross * sideSign, 0, airW);
-      arm.elbow.rotation.x = lerp(groundElbow, -0.55, airW);
+      arm.shoulder.rotation.x = lerp(a.pitch + lean * 0.3 + idleSway, -0.7 + flail, airW);
+      arm.shoulder.rotation.z = lerp(a.spread + sideSign * idleW * 0.03, sideSign * (1.05 + flail), airW);
+      arm.shoulder.rotation.y = lerp(a.cross, 0, airW);
+      arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * (1 - wHuman), -0.55, airW);
       arm.hand.rotation.x = -0.15;
     }
 
@@ -248,13 +233,16 @@ export class RobotAnimator {
       lookYaw = noise1(t * 0.22, 9) * 0.4 * idleW;
     }
     // Keep the gaze forward: cancel the net shoulder yaw (pelvis swivel + torso counter-twist).
-    const hy = this.headYaw.update(lookYaw - (r.pelvis.rotation.y + r.spine.rotation.y) * 0.95, dt);
+    // Gait cancellation is applied directly (springs at ~2 Hz would lag a ~3 Hz gait and
+    // make the head wobble); the springs only smooth deliberate looks.
+    const hy = this.headYaw.update(lookYaw, dt) - (r.pelvis.rotation.y + r.spine.rotation.y) * 0.95;
     const hp = this.headPitch.update(-lean * 0.55 + idleW * (noise1(t * 0.27, 4) * 0.06 - 0.02) - airW * 0.08, dt);
-    const hr = this.headRoll.update(-bank * 0.6 + idleW * noise1(t * 0.19, 3) * 0.06, dt);
+    // Keep the head level: cancel part of the trunk's roll (pelvis list + trunk tilt).
+    const hr = this.headRoll.update(-bank * 0.6 + idleW * noise1(t * 0.19, 3) * 0.06, dt) - (r.pelvis.rotation.z + r.spine.rotation.z) * pose.headLevel;
     r.neck.rotation.set(hp * 0.5, hy * 0.4, hr * 0.4);
     r.head.rotation.set(hp * 0.5, hy * 0.6, hr * 0.6);
     // Head stabilisation: cancel part of the body bob so the head glides (1 = steady).
-    r.head.position.y = RIG.headCenter - bob * this.gait.headStabilize * 0.85;
+    r.head.position.y = RIG.headCenter - bob * pose.headStabilize * 0.85;
 
     // ---- Antenna: bendy stalk on a coil spring, driven by motion ----
     // Base springs follow body motion; tip springs chase the base so the stalk whips.
@@ -319,23 +307,70 @@ export class RobotAnimator {
     r.eyeRoot.position.x = shift;
   }
 
-  /** Analytic two-bone IK in the leg's sagittal plane; keeps the foot level. */
-  private solveLeg(leg: LegRig, fz: number, fy: number, pelvisY: number, footPitch: number): void {
-    const L1 = RIG.thigh;
-    const L2 = RIG.shin;
-    const hipY = pelvisY - 0.02;
-    const dz = fz;
-    const dy = fy + RIG.ankleHeight - hipY; // negative: foot below hip
-    const D = clamp(Math.hypot(dz, dy), 0.05, L1 + L2 - 1e-4);
-    const cosKnee = clamp((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1, 1);
-    const kneeFlex = Math.PI - Math.acos(cosKnee);
-    const alpha = Math.atan2(dz, -dy);
-    const cosB = clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1);
-    const beta = Math.acos(cosB);
-    const thigh = alpha + beta; // forward swing (knee in front)
-    leg.hip.rotation.x = -thigh;
-    leg.knee.rotation.x = kneeFlex;
-    leg.ankle.rotation.x = footPitch - (leg.hip.rotation.x + leg.knee.rotation.x);
-    leg.hip.rotation.z = leg.side * 0.03;
+  /** Pose for the parametric styles (Natural, Bouncy, Servo) into poseA. */
+  private paramPose(g: GaitNumbers, p: number, run: number, duty: number, sweep: number, lift: number, crouch: number, dt: number): void {
+    const o = this.poseA;
+    const amp = this.amp;
+    const walkBob = Math.cos(2 * (p - duty * Math.PI));
+    const runBob = -Math.cos(2 * (p - duty * Math.PI));
+    o.bob = lerp(A.walkBob * walkBob, A.runBob * runBob, run) * amp * g.bob;
+    o.pelvisY = -crouch + o.bob;
+    // Weight shift over the stance foot (leg 0 = +x side is planted for p in 0..pi).
+    o.pelvisX = Math.sin(p) * g.lateralShift * amp;
+    o.pelvisYaw = Math.sin(p) * g.pelvisYaw * amp;
+    o.pelvisRoll = Math.sin(p) * g.pelvisRoll * amp * (1 - run * 0.5);
+    o.pelvisPitch = 0;
+    o.rootRoll = Math.sin(p) * g.waddle * amp * (1 - run * 0.4);
+    o.spinePitch = g.lean * amp;
+    o.spineYaw = -o.pelvisYaw * g.torsoTwist;
+    // Counter the hip drop, then lean the upper body over the stance foot.
+    o.spineRoll = -o.pelvisRoll * 0.8 - Math.sin(p) * g.torsoSway * amp * (1 - run * 0.4);
+    o.headStabilize = g.headStabilize;
+    o.headLevel = 0;
+
+    for (let i = 0; i < 2; i++) {
+      const f = o.feet[i]!;
+      const lp = (this.phase + (i === 0 ? 0 : 0.5)) % 1;
+      let fz: number;
+      let fy: number;
+      let stanceRoll = 0;
+      if (lp < duty) {
+        const u = lp / duty;
+        fz = sweep * (0.5 - u);
+        fy = 0;
+        // Heel strike (toes up) at contact, toe-off (heel up) before lift.
+        const heel = u < 0.2 ? 1 - u / 0.2 : 0;
+        const toe = u > 0.72 ? (u - 0.72) / 0.28 : 0;
+        stanceRoll = (0.32 * heel * heel - 0.5 * toe * toe) * g.heelToe * amp;
+        fy += toe * toe * 0.025 * g.heelToe * amp;
+      } else {
+        const u = easeSwing((lp - duty) / (1 - duty), g.swingEase);
+        const e = 0.5 - 0.5 * Math.cos(Math.PI * u);
+        fz = sweep * (-0.5 + e);
+        fy = lift * Math.sin(Math.PI * Math.pow(u, 0.8));
+      }
+      f.x = (i === 0 ? 1 : -1) * (RIG.hipWidth + 0.01);
+      f.y = RIG.ankleHeight + fy;
+      f.z = fz + 0.012;
+      f.pitch = lp >= duty ? -0.35 * Math.sin(Math.PI * ((lp - duty) / (1 - duty))) * amp : -stanceRoll;
+      f.yaw = 0;
+    }
+
+    const swing = lerp(A.walkArmSwing, A.runArmSwing, run) * amp * g.armSwing;
+    for (let i = 0; i < 2; i++) {
+      const a = o.arms[i]!;
+      const sideSign = i === 0 ? 1 : -1;
+      const ph = sideSign === 1 ? p + Math.PI : p; // opposite to same-side leg
+      const fwdRaw = -Math.cos(ph) * swing;
+      // Follow-through: arms trail the body slightly (spring), or stay rigid for servo.
+      const follow = this.armFollow[i]!;
+      follow.frequency = Math.max(g.armLag, 0.5);
+      const fwdSpring = follow.update(fwdRaw, dt);
+      const fwd = lerp(fwdRaw, fwdSpring, clamp01(g.armLag / 2));
+      a.pitch = -fwd;
+      a.spread = sideSign * (0.11 + run * 0.06);
+      a.cross = -fwd * g.armCross * sideSign;
+      a.elbow = -(g.elbowBend * amp + lerp(0.28, 1.25, run) * Math.max(amp, 0.25) + Math.max(0, fwd) * 0.4);
+    }
   }
 }
