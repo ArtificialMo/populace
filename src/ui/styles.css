@@ -54,14 +54,19 @@ html, body {
 
 /* ---------- HUD ---------- */
 .hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-.hud__bar { position: absolute; top: calc(14px + var(--safe-t)); left: calc(14px + var(--safe-l)); right: calc(14px + var(--safe-r)); display: flex; }
-.brand {
-  pointer-events: auto; display: inline-flex; align-items: center; gap: 10px; cursor: pointer;
-  padding: 8px 14px 8px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.6);
-  background: var(--glass); color: var(--ink); font: inherit;
+.hud__bar { position: absolute; z-index: 2; top: calc(14px + var(--safe-t)); left: calc(14px + var(--safe-l)); right: calc(14px + var(--safe-r)); display: flex; align-items: flex-start; }
+/* Top-left pill: pause button + title/version/history (each separately clickable). */
+.hud__pill {
+  pointer-events: auto; display: inline-flex; align-items: center; padding: 4px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.6); background: var(--glass); color: var(--ink);
   backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
   box-shadow: 0 6px 24px rgba(60, 40, 20, 0.08);
-  transition: transform 0.2s ease, background 0.2s ease;
+}
+.brand {
+  display: inline-flex; align-items: center; gap: 10px; cursor: pointer;
+  padding: 4px 10px 4px 10px; border-radius: 999px; border: 0;
+  background: transparent; color: var(--ink); font: inherit;
+  transition: background 0.2s ease;
 }
 .hud__side { margin-left: auto; align-self: flex-start; display: grid; gap: 6px; justify-items: end; }
 .perf {
@@ -76,7 +81,7 @@ html, body {
 .perf[data-tier="good"] .perf__row:first-child .perf__value { color: #7dffa8; }
 .perf[data-tier="ok"] .perf__row:first-child .perf__value { color: #ffd36b; }
 .perf[data-tier="bad"] .perf__row:first-child .perf__value { color: #ff7a6b; }
-.brand:hover { transform: translateY(-1px); background: var(--glass-strong); }
+.brand:hover { background: rgba(255, 255, 255, 0.55); }
 .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .brand__word { font-weight: 800; letter-spacing: -0.03em; font-size: 17px; }
 .brand__chip { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--ink); color: var(--paper); font-variant-numeric: tabular-nums; }
@@ -189,7 +194,7 @@ html, body {
 
 @media (max-width: 560px) {
   .brand__title { display: none; }
-  .brand { padding: 7px 12px; }
+  .brand { padding: 4px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -203,16 +208,20 @@ html, body {
 
 /* ---- Pause ---- */
 .pause-btn {
-  display: none; pointer-events: auto; flex: none; width: 40px; height: 40px; margin-right: 8px; border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.6); background: var(--glass); cursor: pointer;
-  align-items: center; justify-content: center; gap: 4px;
-  backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  box-shadow: 0 6px 24px rgba(60, 40, 20, 0.08);
+  display: inline-flex; flex: none; width: 32px; height: 32px; margin-right: 2px; border-radius: 50%;
+  border: 0; background: transparent; cursor: pointer; align-items: center; justify-content: center; gap: 3px;
+  border-right: 1px solid transparent;
 }
-.pause-btn span { display: block; width: 4px; height: 14px; border-radius: 2px; background: var(--ink); }
-.has-touch .pause-btn { display: inline-flex; }
+.pause-btn:hover { background: rgba(255, 255, 255, 0.55); }
+.pause-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pause-btn span { display: block; width: 3px; height: 12px; border-radius: 2px; background: var(--ink); }
+.pause-btn[aria-pressed="true"] span:first-child { width: 0; height: 0; border-radius: 0; background: none;
+  border-left: 11px solid var(--accent); border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+.pause-btn[aria-pressed="true"] span:last-child { display: none; }
+.hud__pill .divider { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
 .pause {
-  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: auto;
+  /* Below the HUD bar, so the top-left pill (history, resume) stays clickable while paused. */
+  position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: auto;
   background: rgba(23, 24, 28, 0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
 .pause[hidden] { display: none; }

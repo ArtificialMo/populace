@@ -66,8 +66,11 @@ export function mountHud(): Hud {
   const pauseBtn = h("button", "pause-btn");
   pauseBtn.type = "button";
   pauseBtn.setAttribute("aria-label", "Pause");
+  pauseBtn.title = "Pause (Esc)";
   pauseBtn.append(h("span"), h("span"));
-  bar.append(pauseBtn, mark);
+  const pill = h("div", "hud__pill");
+  pill.append(pauseBtn, h("span", "divider"), mark);
+  bar.append(pill);
   const side = h("div", "hud__side");
   const perf = h("div", "perf");
   perf.setAttribute("aria-hidden", "true");
@@ -118,6 +121,8 @@ export function mountHud(): Hud {
   let lastPauseChange = 0;
   let ownUnlock = false;
   const setPaused = (on: boolean) => {
+    pauseBtn.setAttribute("aria-label", on ? "Resume" : "Pause");
+    pauseBtn.title = on ? "Resume (Esc)" : "Pause (Esc)";
     if (!gameRef || on === paused) return;
     paused = on;
     lastPauseChange = performance.now();
