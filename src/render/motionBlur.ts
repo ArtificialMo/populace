@@ -39,6 +39,12 @@ export function createMotionBlur(scene: Scene, camera: TargetCamera, quality: Qu
     prevFwd.copyFrom(fwd);
     prevPos.copyFrom(camera.globalPosition);
     const moving = turn > M.minTurnRate || move > M.minSpeed;
+    // Camera cut (teleport/snap): no blur at all, or the whole frame smears.
+    if (turn > M.cutTurnRate || move > M.cutSpeed) {
+      strength = 0;
+      pp.motionStrength = 0;
+      return;
+    }
     // Fade in fast, out over settleMs, so blur never pops.
     const target = moving ? M.strength : 0;
     const rate = moving ? 1 / 0.05 : 1000 / M.settleMs;

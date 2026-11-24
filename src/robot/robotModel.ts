@@ -10,6 +10,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { palette } from "../config/graphics.ts";
 import { createSuperellipsoid } from "./shapes.ts";
+import { batchRobotMeshes } from "./robotMeshBatch.ts";
 import { RIG } from "./rig.ts";
 
 /**
@@ -252,5 +253,7 @@ export function createRobot(scene: Scene): RobotRig {
   }
   add(CreateSphere("antennaTip", { diameter: 0.055, segments: 12 }, scene), parent, materials.accent, 0, SEG + 0.02, 0);
 
-  return { root, pelvis, spine, neck, head, antenna, antennaSegments, antennaCoil, eyes, eyeRoot, legs, arms, meshes, materials };
+  // Keep the independently animated eyes and alpha-blended visor glint as separate meshes.
+  const batches = batchRobotMeshes(root, meshes.filter((mesh) => mesh !== glint && !eyes.includes(mesh)));
+  return { root, pelvis, spine, neck, head, antenna, antennaSegments, antennaCoil, eyes, eyeRoot, legs, arms, meshes: [...batches, ...eyes, glint], materials };
 }

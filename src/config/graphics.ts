@@ -247,6 +247,9 @@ export const motionBlur = {
   /** Below these the camera counts as still and the effect is switched off. rad/s, m/s */
   minTurnRate: 0.25,
   minSpeed: 0.6,
+  /** Above these the camera "cut" (teleport/snap) and the frame is not blurred. rad/s, m/s */
+  cutTurnRate: 25,
+  cutSpeed: 40,
   /** Fade-out time once the camera rests. ms */
   settleMs: 150,
 } as const;
@@ -260,15 +263,15 @@ export const groundFx = {
   footprints: { max: 48, life: 7, opacity: 0.3, color: [0.92, 0.86, 0.78] },
   dust: {
     max: 96,
-    life: 1.9,
+    life: 0.85,
     opacity: 0.9,
     /** Running speed (0..1 run blend) above which steps leave a dust trail. */
     trailRun: 0.4,
     /** Volumetric look: sun-lit and self-shadowed colours, density, floor shadow strength. */
-    lit: [1.0, 0.96, 0.9],
-    shade: [0.56, 0.58, 0.66],
-    /** Overall puff opacity (semi-opaque: solid, but not a hard sticker). */
-    density: 0.92,
+    lit: [1.12, 1.12, 1.1],
+    shade: [0.8, 0.83, 0.9],
+    /** (Unused by the opaque puffball shader; kept for compatibility.) */
+    density: 1,
     shadow: 0.22,
   },
 } as const;

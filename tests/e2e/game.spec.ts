@@ -99,3 +99,13 @@ test("?ssr=0 disables reflections", async ({ page }) => {
   await openGame(page, "quality=high&scale=0.5&ssr=0");
   expect(await page.evaluate("window.__game.ssr")).toBeNull();
 });
+
+test("high-quality gameplay stays within 50 draw calls per frame", async ({ page }) => {
+  const w = await openGame(page, "quality=high&scale=0.5&bench");
+  await page.waitForFunction(() => document.documentElement.dataset.bench === "done", null, { timeout: 120_000 });
+  const drawCalls = await page.evaluate(() => (window as unknown as { __bench: { drawCalls: number } }).__bench.drawCalls);
+  expect(drawCalls).toBeGreaterThan(5);
+  expect(drawCalls).toBeLessThanOrEqual(50);
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});

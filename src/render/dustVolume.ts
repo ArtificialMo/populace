@@ -6,7 +6,7 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 
 /**
- * Cartoon dust puffballs (WGSL). (Formerly volumetric noise; now smooth metaball puffs.) Each puff is a thin instance whose matrix holds only its
+ * Cartoon dust puffballs (WGSL): sphere-traced signed distance fields (smooth union of spheres). Each puff is a thin instance whose matrix holds only its
  * centre and radius (uniform scale). The vertex shader turns the unit quad into a camera-facing
  * square bounding that sphere; the fragment shader ray-marches soft fbm density through it,
  * with a short light march toward the sun for self-shadowing (dark cores, bright rims, like the
@@ -54,27 +54,40 @@ uniform density : f32;
 
 fn h1(n : f32) -> f32 { return fract(sin(n) * 43758.5453); }
 
-// Cartoon puffball: a few soft blobs (metaballs) merged into one rounded shape.
-// Life: pops in and swells, blobs drift apart a little, then shrink away. No noise.
-fn field(q : vec3<f32>, seed : f32, age : f32) -> f32 {
-  let born = smoothstep(0.0, 0.12, age);
-  let shrink = 1.0 - smoothstep(0.45, 1.0, age);
-  var f = 0.0;
+// Polynomial smooth minimum: merges the blobs into one soft-cornered puff.
+fn smin(a : f32, b : f32, k : f32) -> f32 {
+  let h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+// Signed distance to a cartoon puffball: a smooth union of 5 spheres (puff-local units).
+// Life: pops in and swells, blobs drift apart a little, then shrink away.
+fn sdf(q : vec3<f32>, seed : f32, age : f32) -> f32 {
+  let born = smoothstep(0.0, 0.08, age);
+  let shrink = 1.0 - smoothstep(0.35, 1.0, age);
+  var d = 1e3;
   for (var k = 0; k < 5; k++) {
     let fk = f32(k);
     let dir = normalize(vec3<f32>(h1(seed + fk * 7.1) - 0.5, (h1(seed + fk * 3.7) - 0.5) * 0.7 + 0.12, h1(seed + fk * 5.3) - 0.5) + vec3<f32>(1e-4));
-    let c = dir * (select(0.32, 0.0, k == 0)) * (1.0 + age * 0.5);
-    let r = mix(0.38, 0.52, h1(seed + fk * 9.7)) * select(1.0, 1.15, k == 0) * born * mix(1.0, 0.0, 1.0 - shrink) * (1.0 - fk * 0.04);
-    let d2 = dot(q - c, q - c);
-    let x = max(0.0, 1.0 - d2 / max(r * r, 1e-4));
-    f += x * x;
+    let c = dir * select(0.3, 0.0, k == 0) * (1.0 + age * 0.5);
+    let r = mix(0.26, 0.36, h1(seed + fk * 9.7)) * select(1.0, 1.2, k == 0) * born * shrink;
+    d = smin(d, length(q - c) - r, 0.12 * (0.4 + 0.6 * shrink));
   }
-  return f;
+  return d;
+}
+
+fn sdfNormal(p : vec3<f32>, seed : f32, age : f32) -> vec3<f32> {
+  let e = vec2<f32>(0.004, -0.004);
+  return normalize(
+    e.xyy * sdf(p + e.xyy, seed, age) + e.yyx * sdf(p + e.yyx, seed, age) +
+    e.yxy * sdf(p + e.yxy, seed, age) + e.xxx * sdf(p + e.xxx, seed, age));
 }
 
 @fragment
 fn main(input : FragmentInputs) -> FragmentOutputs {
   let R = fragmentInputs.vRadius;
+  // Pixel footprint in puff units (computed before any discard: uniform control flow).
+  let px = length(fwidth(fragmentInputs.vWorld)) / max(R, 1e-4);
   let ro = (uniforms.cameraPosition - fragmentInputs.vCenter) / R;
   let rd = normalize(fragmentInputs.vWorld - uniforms.cameraPosition);
   let b = dot(ro, rd);
@@ -82,47 +95,47 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
   let h = b * b - c;
   if (h <= 0.0) { discard; }
   let sq = sqrt(h);
-  let t0 = max(-b - sq, 0.0);
   let t1 = -b + sq;
   let seed = fragmentInputs.vData.r * 97.0 + fragmentInputs.vData.g * 13.0;
   let age = fragmentInputs.vData.b;
-  // Surface threshold; edges get softer as the puff dissipates (a cartoon "blur out").
-  let th = 0.3;
-  // Tight edge while fresh (solid, opaque body), softening as it dissipates.
-  let soft = mix(0.025, 0.16, age * age);
-  // March to the surface, remembering the densest point (for the soft silhouette).
-  let steps = 24;
-  let dt = (t1 - t0) / f32(steps);
-  var t = t0;
-  var maxF = 0.0;
-  var hitT = -1.0;
-  for (var i = 0; i < steps; i++) {
-    let f = field(ro + rd * t, seed, age);
-    maxF = max(maxF, f);
-    if (f > th && hitT < 0.0) { hitT = t; break; }
-    t += dt;
+  // Sphere tracing: converges exactly on the surface (stable frame to frame, no flicker).
+  var t = max(-b - sq, 0.0);
+  var minD = 1e3;
+  var minT = t;
+  var hit = false;
+  for (var i = 0; i < 40; i++) {
+    let d = sdf(ro + rd * t, seed, age);
+    if (d < minD) { minD = d; minT = t; }
+    if (d < 0.0015) { hit = true; break; }
+    t += max(d, 0.004);
+    if (t > t1) { break; }
   }
-  let alpha = smoothstep(th - soft, th + soft * 0.3, maxF) * fragmentInputs.vData.a * uniforms.density;
+  // Opaque: coverage only for the antialiased silhouette (1-2 px), nothing see-through.
+  let cover = select(1.0 - smoothstep(0.0, px * 1.5, minD), 1.0, hit);
+  let alpha = cover;
   if (alpha < 0.003) { discard; }
-  // Normal from the field gradient at the surface (or the densest point for soft edges).
-  let tp = select(t, hitT, hitT >= 0.0);
-  let p = ro + rd * tp;
-  let e = 0.04;
-  let n = normalize(-vec3<f32>(
-    field(p + vec3<f32>(e, 0.0, 0.0), seed, age) - field(p - vec3<f32>(e, 0.0, 0.0), seed, age),
-    field(p + vec3<f32>(0.0, e, 0.0), seed, age) - field(p - vec3<f32>(0.0, e, 0.0), seed, age),
-    field(p + vec3<f32>(0.0, 0.0, e), seed, age) - field(p - vec3<f32>(0.0, 0.0, e), seed, age)) + vec3<f32>(0.0, 1e-4, 0.0));
+  let p = ro + rd * select(minT, t, hit);
+  let n = sdfNormal(p, seed, age);
   let L = normalize(uniforms.sunDir);
-  // Matte, cotton-like shading (no specular, no glassy rim): wrapped diffuse sun light,
-  // a cool shaded side, a darker core where blobs meet, and slightly lighter fuzzy edges.
-  let wrap = smoothstep(-0.3, 0.9, dot(n, L));
-  let up = n.y * 0.5 + 0.5;
-  var col = mix(uniforms.shadeColor, uniforms.litColor, wrap);
-  col = col * mix(0.85, 1.03, up);
+  // Soft self-shadow: short SDF march toward the sun (blobs shade each other).
+  var sh = 1.0;
+  var st = 0.03;
+  for (var i = 0; i < 10; i++) {
+    let d = sdf(p + L * st, seed, age);
+    sh = min(sh, 8.0 * d / st);
+    st += clamp(d, 0.02, 0.15);
+    if (sh < 0.01 || st > 1.5) { break; }
+  }
+  sh = clamp(sh, 0.0, 1.0);
+  // Ambient occlusion from the SDF: creases between blobs darken.
+  let ao = clamp(0.45 + 0.55 * (sdf(p + n * 0.08, seed, age) / 0.08) * 0.6 + 0.4 * sdf(p + n * 0.2, seed, age) / 0.2, 0.0, 1.0);
+  // Matte, cotton-like shading: wrapped diffuse sun x shadow, cool sky fill, warm floor bounce.
+  let diff = smoothstep(-0.25, 0.9, dot(n, L)) * mix(0.6, 1.0, sh);
+  var col = mix(uniforms.shadeColor, uniforms.litColor, diff);
+  col += vec3<f32>(0.05, 0.035, 0.02) * clamp(-n.y, 0.0, 1.0);
+  col *= mix(0.86, 1.0, ao);
   let fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 2.0);
-  col = mix(col, mix(col, uniforms.litColor, 0.35), fresnel * 0.5);
-  let crease = smoothstep(0.9, 2.2, field(p, seed, age));
-  col *= 1.0 - crease * 0.18;
+  col = mix(col, mix(col, uniforms.litColor, 0.25), fresnel * 0.4 * diff);
   fragmentOutputs.color = vec4<f32>(col * alpha, alpha);
 }
 `;

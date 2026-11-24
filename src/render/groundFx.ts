@@ -121,6 +121,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   shadowMesh.thinInstanceSetBuffer("matrix", shadowMatrices, 16, false);
   shadowMesh.thinInstanceSetBuffer("color", shadowColors, 4, false);
   let dustNext = 0;
+  const order = Array.from({ length: D }, (_, i) => i);
   const puff = (x: number, z: number, vx: number, vz: number, vy: number, size: number) => {
     const d = dust[dustNext]!;
     dustNext = (dustNext + 1) % D;
@@ -220,9 +221,13 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       printMesh.thinInstanceBufferUpdated("color");
 
       // ---- Dust: drift with wind, rise, grow, fade (the shader faces it to the camera) ----
-      for (let i = 0; i < D; i++) {
-        const d = dust[i]!;
-        d.age += dt;
+      for (const d of dust) d.age += dt;
+      // Draw back to front (sorted per frame) so overlapping puffs never pop in front of each other.
+      const cam = camera.globalPosition;
+      order.sort((ia, ib) => Vector3.DistanceSquared(dust[ib]!.p, cam) - Vector3.DistanceSquared(dust[ia]!.p, cam));
+      for (let slot = 0; slot < D; slot++) {
+        const i = slot;
+        const d = dust[order[slot]!]!;
         const u = d.age / d.life;
         if (u >= 1) {
           Matrix.ScalingToRef(0, 0, 0, tmpM);
