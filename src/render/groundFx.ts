@@ -83,7 +83,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   // Real meshes write depth, normals and reflectivity like everything else, so they are fully
   // opaque (screen-space reflections never paint the floor over them), stable, and they cast
   // real sun shadows.
-  const dustMesh = CreateSphere("dust", { diameter: 1, segments: 12 }, scene);
+  const dustMesh = CreateSphere("dust", { diameter: 1, segments: 8 }, scene);
   const dustMat = new PBRMaterial("dustMat", scene);
   dustMat.albedoColor = new Color3(G.dust.color[0], G.dust.color[1], G.dust.color[2]);
   dustMat.metallic = 0;
@@ -195,6 +195,8 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       printMesh.thinInstanceBufferUpdated("color");
 
       // ---- Dust: drift, swell, then shrink to nothing as one solid piece ----
+      // Only live puffs are drawn: they're packed at the front and the instance count follows.
+      let live = 0;
       const put = (slot: number, x: number, y: number, z: number, sx: number, sy: number) => {
         Matrix.ScalingToRef(sx, sy, sx, tmpM);
         tmpM.setTranslationFromFloats(x, y, z);
@@ -204,11 +206,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         const d = dust[i]!;
         d.age += dt;
         const u = d.age / d.life;
-        if (u >= 1) {
-          put(i * 2, 0, -10, 0, 0, 0);
-          put(i * 2 + 1, 0, -10, 0, 0, 0);
-          continue;
-        }
+        if (u >= 1) continue;
         d.v.x += (wind.x * 0.4 - d.v.x) * dt * 2;
         d.v.z += (wind.z * 0.4 - d.v.z) * dt * 2;
         d.v.y *= 1 - Math.min(1, 2.5 * dt);
@@ -220,10 +218,12 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         // Slightly squashed (cartoon); keep it resting on/above the floor.
         const r = s * 0.5;
         if (d.p.y < r * 0.85) d.p.y = r * 0.85;
-        put(i * 2, d.p.x, d.p.y, d.p.z, s, s * 0.85);
+        put(live * 2, d.p.x, d.p.y, d.p.z, s, s * 0.85);
         const s2 = s * d.small;
-        put(i * 2 + 1, d.p.x + d.off.x * s, Math.max(d.p.y + d.off.y * s, s2 * 0.45), d.p.z + d.off.z * s, s2, s2 * 0.88);
+        put(live * 2 + 1, d.p.x + d.off.x * s, Math.max(d.p.y + d.off.y * s, s2 * 0.45), d.p.z + d.off.z * s, s2, s2 * 0.88);
+        live++;
       }
+      dustMesh.thinInstanceCount = live * 2;
       dustMesh.thinInstanceBufferUpdated("matrix");
     },
   };

@@ -1,33 +1,33 @@
 {
   "version": 1,
-  "commit": "08dd7b4",
+  "commit": "1d65c14",
   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
-  "durationS": 15.58,
-  "frames": 1859,
-  "avgFps": 119.3,
+  "durationS": 14.95,
+  "frames": 1865,
+  "avgFps": 124.8,
   "frameMs": {
     "p50": 6.9,
     "p90": 7.1,
-    "p99": 8.4,
-    "max": 70.6
+    "p99": 7.4,
+    "max": 216.1
   },
   "cpuMs": {
-    "avg": 0.385,
-    "p90": 0.444
+    "avg": 0.308,
+    "p90": 0.348
   },
-  "drawCalls": 116,
-  "activeMeshes": 57,
-  "triangles": 62836,
+  "drawCalls": 29,
+  "activeMeshes": 13,
+  "triangles": 77108,
   "canvas": {
     "width": 640,
     "height": 360
   },
-  "jsHeapMB": 42.6,
+  "jsHeapMB": 43.6,
   "download": {
     "files": 56,
-    "rawBytes": 2216994,
-    "gzipBytes": 556507,
-    "brotliBytes": 466964
+    "rawBytes": 2257943,
+    "gzipBytes": 566462,
+    "brotliBytes": 474628
   },
   "note": "Deterministic metrics are enforced; timings are informational unless measured on reference hardware."
 }
