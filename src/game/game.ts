@@ -298,8 +298,6 @@ export class Game {
     const bracing = c.squatProgress > 0;
     if (bracing && !this.wasBracing) this.sound.brace();
     this.wasBracing = bracing;
-    const w = this.groundFx?.wind;
-    this.sound.ambient(w ? Math.hypot(w.x, w.z) : 1, w ? w.gust : 0);
 
     for (const f of this.onFrame) f(dt);
     this.cpuMs = lerp(this.cpuMs, performance.now() - t0, 0.05);

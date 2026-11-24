@@ -9,8 +9,9 @@ import { sound as S } from "../config/sound.ts";
  *  - jump: an upward "boop"; landing: a thump + rattle scaled by impact;
  *  - servo: a short filtered whirr on the jump brace;
  *  - chirps: a happy two-note beep when he waves, a wobbly descending warble when dizzy,
- *    a sleepy low hum when he dozes off and a surprised blip when he wakes;
- *  - ambient wind: looped noise through a resonant filter that swells with gusts.
+ *    a sleepy hum when he dozes off and a surprised blip when he wakes.
+ * Cute and soft: rounded tones, gentle clicks, and every hit varies a little in pitch,
+ * length and loudness so nothing sounds machine-gunned.
  */
 export interface Sound {
   step(weight: number, run: number): void;
@@ -18,8 +19,6 @@ export interface Sound {
   land(impact: number): void;
   brace(): void;
   chirp(kind: "wave" | "dizzy" | "doze" | "wake"): void;
-  /** Called every frame with the wind strength (m/s) and gust 0..1. */
-  ambient(windSpeed: number, gust: number): void;
   setPaused(paused: boolean): void;
   muted: boolean;
 }
@@ -28,8 +27,6 @@ export function createSound(): Sound {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let noise: AudioBuffer | null = null;
-  let windGain: GainNode | null = null;
-  let windFilter: BiquadFilterNode | null = null;
   let muted = false;
   let paused = false;
   try {
@@ -54,18 +51,6 @@ export function createSound(): Sound {
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    // Ambient wind loop.
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
-    src.loop = true;
-    windFilter = ctx.createBiquadFilter();
-    windFilter.type = "bandpass";
-    windFilter.Q.value = 0.7;
-    windFilter.frequency.value = 400;
-    windGain = ctx.createGain();
-    windGain.gain.value = 0;
-    src.connect(windFilter).connect(windGain).connect(master);
-    src.start();
     if (paused) void ctx.suspend();
   };
   // Browsers only allow audio after a user gesture.
@@ -78,6 +63,10 @@ export function createSound(): Sound {
   const now = () => ctx!.currentTime;
   const ready = () => !!ctx && !!master && !muted && !paused && ctx.state === "running";
   const rand = (a: number, b: number) => a + Math.random() * (b - a);
+  /** Natural variation: pitch, length and loudness multipliers per hit. */
+  const vp = () => 1 + (Math.random() * 2 - 1) * S.pitchVariation;
+  const vl = () => 1 + (Math.random() * 2 - 1) * S.lengthVariation;
+  const vv = () => 1 - Math.random() * S.volumeVariation;
 
   /** Short envelope on a gain node. */
   const env = (g: GainNode, t: number, peak: number, attack: number, decay: number) => {
@@ -135,82 +124,77 @@ export function createSound(): Sound {
     step(weight, run) {
       if (!ready()) return;
       const t = now();
-      const v = S.steps * (0.55 + 0.45 * weight) * (1 + run * 0.6);
-      // Metallic tap: bright noise click + a small hollow "tock".
-      noiseHit(t, "bandpass", rand(2800, 3800), 1.6, v * 0.5, 0.045);
-      tone(t, "triangle", rand(190, 240) * (1 + run * 0.15), rand(110, 140), v * 0.6, 0.07);
+      const v = S.steps * (0.6 + 0.4 * weight) * (1 + run * 0.35) * vv();
+      const p = vp() * (1 + run * 0.12);
+      const l = vl();
+      // Cute little "pip": a short rounded tone that drops a touch, plus a whisper of tick.
+      tone(t, "sine", 620 * p, 470 * p, v * 0.55, 0.055 * l, 0.05 * l);
+      noiseHit(t, "bandpass", 4200 * p, 2.2, v * 0.12, 0.018 * l);
     },
     jump() {
       if (!ready()) return;
       const t = now();
-      tone(t, "sine", 330, 720, S.chirps * 0.55, 0.16, 0.12);
-      noiseHit(t, "highpass", 1800, 0.7, S.steps * 0.25, 0.08);
+      const p = vp();
+      const l = vl();
+      // "Bwip!": a quick upward slide.
+      tone(t, "sine", 520 * p, 1150 * p, S.chirps * 0.32 * vv(), 0.13 * l, 0.1 * l);
+      tone(t + 0.01, "triangle", 1040 * p, 2100 * p, S.chirps * 0.06 * vv(), 0.09 * l, 0.07 * l);
     },
     land(impact) {
       if (!ready()) return;
       const t = now();
       const k = Math.min(1, impact / 10);
-      tone(t, "sine", 140 - 40 * k, 50, S.steps * (0.6 + 0.9 * k), 0.18 + 0.12 * k);
-      noiseHit(t, "lowpass", 900 + 1200 * k, 0.8, S.steps * (0.35 + 0.5 * k), 0.12 + 0.1 * k);
-      // A little metallic rattle on hard landings.
-      if (k > 0.4) for (let i = 0; i < 3; i++) noiseHit(t + 0.03 + i * 0.035, "bandpass", rand(3000, 5000), 6, S.steps * 0.18 * k, 0.03);
+      const p = vp();
+      const l = vl();
+      // Soft "bmp": a rounded low-mid boop, a bit deeper and longer for hard landings.
+      tone(t, "sine", (330 - 90 * k) * p, (190 - 50 * k) * p, S.steps * (0.5 + 0.6 * k) * vv(), (0.12 + 0.08 * k) * l);
+      noiseHit(t, "lowpass", 1400 * p, 0.7, S.steps * (0.08 + 0.12 * k) * vv(), (0.05 + 0.05 * k) * l);
+      // Two tiny bouncy "pips" on hard landings instead of a rattle.
+      if (k > 0.45) {
+        tone(t + 0.09 * l, "sine", 760 * p, 600 * p, S.steps * 0.18 * k * vv(), 0.05);
+        tone(t + 0.15 * l, "sine", 880 * p, 700 * p, S.steps * 0.1 * k * vv(), 0.04);
+      }
     },
     brace() {
       if (!ready()) return;
       const t = now();
-      // Servo whirr: a short filtered saw sweep.
-      const c = ctx!;
-      const o = c.createOscillator();
-      o.type = "sawtooth";
-      o.frequency.setValueAtTime(90, t);
-      o.frequency.linearRampToValueAtTime(160, t + 0.09);
-      const f = c.createBiquadFilter();
-      f.type = "lowpass";
-      f.frequency.value = 900;
-      const g = c.createGain();
-      env(g, t, S.servo, 0.01, 0.09);
-      o.connect(f).connect(g).connect(master!);
-      o.start(t);
-      o.stop(t + 0.15);
+      const p = vp();
+      const l = vl();
+      // Tiny servo "wheee": a soft rising triangle.
+      tone(t, "triangle", 300 * p, 520 * p, S.servo * vv(), 0.08 * l, 0.08 * l);
     },
     chirp(kind) {
       if (!ready()) return;
       const t = now();
-      const v = S.chirps;
+      const v = S.chirps * vv();
+      const p = vp();
       if (kind === "wave") {
-        tone(t, "sine", 880, 1180, v * 0.4, 0.1, 0.05);
-        tone(t + 0.12, "sine", 1180, 1560, v * 0.4, 0.14, 0.06);
+        tone(t, "sine", 880 * p, 1180 * p, v * 0.3, 0.1 * vl(), 0.05);
+        tone(t + 0.12, "sine", 1180 * p, 1560 * p, v * 0.3, 0.14 * vl(), 0.06);
       } else if (kind === "dizzy") {
         // Wobbly descending warble.
         const c = ctx!;
         const o = c.createOscillator();
         o.type = "sine";
-        o.frequency.setValueAtTime(900, t);
-        o.frequency.exponentialRampToValueAtTime(260, t + 0.9);
+        o.frequency.setValueAtTime(900 * p, t);
+        o.frequency.exponentialRampToValueAtTime(320 * p, t + 0.9);
         const lfo = c.createOscillator();
         lfo.frequency.value = 9;
         const lg = c.createGain();
         lg.gain.value = 70;
         lfo.connect(lg).connect(o.frequency);
         const g = c.createGain();
-        env(g, t, v * 0.35, 0.02, 0.95);
+        env(g, t, v * 0.26, 0.02, 0.95);
         o.connect(g).connect(master!);
         o.start(t);
         lfo.start(t);
         o.stop(t + 1.05);
         lfo.stop(t + 1.05);
       } else if (kind === "doze") {
-        tone(t, "sine", 220, 160, v * 0.22, 0.9, 0.9);
+        tone(t, "sine", 330 * p, 250 * p, v * 0.16, 0.8 * vl(), 0.8);
       } else {
-        tone(t, "square", 600, 1400, v * 0.18, 0.07, 0.05);
+        tone(t, "sine", 700 * p, 1500 * p, v * 0.25, 0.07 * vl(), 0.05);
       }
-    },
-    ambient(windSpeed, gust) {
-      if (!ctx || !windGain || !windFilter) return;
-      const t = ctx.currentTime;
-      const level = S.wind * Math.min(1, 0.25 + windSpeed / 6) * (0.6 + 0.6 * gust);
-      windGain.gain.setTargetAtTime(level, t, 0.4);
-      windFilter.frequency.setTargetAtTime(280 + windSpeed * 120 + gust * 500, t, 0.5);
     },
   };
 }
