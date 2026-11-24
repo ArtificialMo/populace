@@ -129,12 +129,22 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
   gmat.emissiveTexture = grid.glow;
   gmat.emissiveColor = new Color3(1, 1, 1);
   gmat.environmentIntensity = floor.environmentIntensity;
+  // Two-layer finish: glossy base (soft reflection) + clear lacquer coat (sharp mirror).
+  gmat.clearCoat.isEnabled = true;
+  gmat.clearCoat.intensity = floor.coat.intensity;
+  gmat.clearCoat.roughness = floor.coat.roughness;
+  gmat.clearCoat.indexOfRefraction = floor.coat.indexOfRefraction;
+  // Clear coat only on the tiles: the grid lines stay matte (inverse reflectivity).
+  gmat.clearCoat.texture = grid.coat;
+  // Bump: raised rounded beads along the grid lines.
+  gmat.bumpTexture = grid.normal;
+  gmat.bumpTexture.level = floor.bump;
   gmat.maxSimultaneousLights = 2;
   ground.material = gmat;
   ground.receiveShadows = true;
   ground.isPickable = false;
   ground.alwaysSelectAsActiveMesh = true;
-  for (const t of [grid.albedo, grid.surface, grid.glow]) t.uScale = t.vScale = GROUND_SIZE / TILE;
+  for (const t of [grid.albedo, grid.surface, grid.glow, grid.coat, grid.normal]) t.uScale = t.vScale = GROUND_SIZE / TILE;
 
   // --- Contact shadow blob: grounds the character even where the shadow map is soft ---
   const blob = CreatePlane("contactBlob", { size: 1.25 }, scene);
@@ -201,7 +211,7 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
  *  - albedo: warm floor colour, champagne-metal strips
  *  - surface: G = roughness, B = metalness (read linearly by the PBR shader)
  */
-function makeGridTextures(scene: Scene): { albedo: DynamicTexture; surface: DynamicTexture; glow: DynamicTexture } {
+function makeGridTextures(scene: Scene): { albedo: DynamicTexture; surface: DynamicTexture; glow: DynamicTexture; coat: DynamicTexture; normal: DynamicTexture } {
   const px = 512;
   const draw = (name: string, base: string, line: string) => {
     const tex = new DynamicTexture(name, { width: px, height: px }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
@@ -231,12 +241,68 @@ function makeGridTextures(scene: Scene): { albedo: DynamicTexture; surface: Dyna
   const albedo = draw("floorAlbedo", css(palette.ground), css(floor.lineColor));
   const surface = draw(
     "floorSurface",
-    `rgb(0,${byte(floor.tileRoughness)},0)`,
+    `rgb(0,${byte(floor.tileRoughness)},${byte(floor.tileMetallic)})`,
     `rgb(0,${byte(floor.lineRoughness)},${byte(floor.lineMetallic)})`,
   );
   surface.gammaSpace = false;
   const glow = draw("floorGlow", "rgb(0,0,0)", css(floor.lineGlow));
-  return { albedo, surface, glow };
+  // Clear coat mask: R = coat intensity (tiles 1, lines 0).
+  const coat = draw("floorCoat", "rgb(255,255,255)", "rgb(0,0,0)");
+  coat.gammaSpace = false;
+  const normal = makeFloorNormal(scene, px);
+  return { albedo, surface, glow, coat, normal };
+}
+
+/**
+ * Tangent-space normal map for one tile, generated from a height field:
+ * a raised, rounded bead under each grid line; the tiles are flat.
+ */
+function makeFloorNormal(scene: Scene, px: number): DynamicTexture {
+  const tex = new DynamicTexture("floorNormal", { width: px, height: px }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  const lineCentres = [0, px / 4, px / 2, (3 * px) / 4, px];
+  const groove = (c: number) => {
+    let g = 0;
+    for (const lc of lineCentres) {
+      const half = (lc === 0 || lc === px ? floor.majorLineWidth : floor.minorLineWidth) / 2 + 1.5;
+      const d = Math.abs(c - lc);
+      if (d < half) g = Math.max(g, Math.cos((d / half) * Math.PI * 0.5));
+    }
+    return g;
+  };
+  const height = new Float32Array(px * px);
+  for (let y = 0; y < px; y++) {
+    const gy = groove(y);
+    for (let x = 0; x < px; x++) {
+      height[y * px + x] = Math.max(groove(x), gy) * floor.lineHeight;
+    }
+  }
+  const img = ctx.createImageData(px, px);
+  const hAt = (x: number, y: number) => height[(((y + px) % px) * px + ((x + px) % px))]!;
+  for (let y = 0; y < px; y++) {
+    for (let x = 0; x < px; x++) {
+      const dx = hAt(x + 1, y) - hAt(x - 1, y);
+      const dy = hAt(x, y + 1) - hAt(x, y - 1);
+      let nx = -dx;
+      let ny = -dy;
+      let nz = 2;
+      const l = Math.hypot(nx, ny, nz);
+      nx /= l;
+      ny /= l;
+      nz /= l;
+      const i = (y * px + x) * 4;
+      img.data[i] = Math.round((nx * 0.5 + 0.5) * 255);
+      img.data[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      img.data[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  tex.update(false);
+  tex.gammaSpace = false;
+  tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.anisotropicFilteringLevel = 16;
+  return tex;
 }
 
 function makeBlobTexture(scene: Scene): DynamicTexture {

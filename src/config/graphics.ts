@@ -11,8 +11,8 @@ export const palette = {
   /** Colour of the haze just below the horizon line (ground fog). */
   fog: [0.92, 0.78, 0.66],
   sunColor: [1.0, 0.86, 0.7],
-  /** Floor tile albedo: dark warm graphite so reflections of the robot and sky read clearly. */
-  ground: [0.022, 0.02, 0.019],
+  /** Floor base coat colour: dark gunmetal (for a metallic base this is its reflectance tint). */
+  ground: [0.085, 0.08, 0.078],
   groundLine: [0.42, 0.33, 0.27],
   hemiSky: [0.55, 0.66, 0.92],
   hemiGround: [0.8, 0.6, 0.45],
@@ -95,12 +95,17 @@ export const performance = {
 export const floor = {
   /** Size of one texture tile in metres (major grid spacing). Minor lines every metre. */
   tileSize: 4,
-  tileRoughness: 0.06,
+  /**
+   * Car-paint finish: metallic, semi-gloss base coat (soft reflections) under a
+   * mirror clear coat (sharp reflections). See `coat` below.
+   */
+  tileRoughness: 0.34,
+  tileMetallic: 0.9,
   /** Lacquered finish: dielectric reflectance multiplier (1 = 4% F0, 4.5 ≈ 18%). Makes the floor mirror the robot. */
-  reflectanceFactor: 9,
-  /** Inlaid lines: bright, glossy enamel strips with a hint of metal. */
-  lineRoughness: 0.08,
-  lineMetallic: 0.25,
+  reflectanceFactor: 1,
+  /** Inlaid lines: matte, non-reflective enamel (the tiles are the mirror; lines are inverse). */
+  lineRoughness: 0.82,
+  lineMetallic: 0,
   /** Albedo of the strips (linear RGB). */
   lineColor: [0.97, 0.9, 0.8],
   /** Faint self-illumination so the strips stay luminous inside shadows (linear RGB). */
@@ -110,6 +115,17 @@ export const floor = {
   majorLineWidth: 6,
   /** Sky (IBL) reflection on the floor. Low so grazing-angle Fresnel doesn't wash the dark floor out. */
   environmentIntensity: 0.42,
+  /**
+   * Top layer: clear lacquer coat (Babylon PBR clear coat) giving the sharp mirror
+   * reflection over the glossy base. Two layers = crisp reflection with a soft glow beneath.
+   */
+  coat: { intensity: 1, roughness: 0.0, indexOfRefraction: 1.5 },
+  /**
+   * Bump on the grid lines only: each line is a raised, rounded bead (tiles stay flat).
+   * `bump` scales the normal map; `lineHeight` is the bead height used to generate it.
+   */
+  bump: 1,
+  lineHeight: 2.2,
 } as const;
 
 /**
@@ -122,20 +138,20 @@ export const reflections = {
   enabled: { low: false, medium: true, high: true },
   /** 0 = full resolution, 1 = half, 2 = quarter. */
   downsample: { low: 1, medium: 1, high: 0 },
-  maxSteps: { low: 40, medium: 60, high: 120 },
+  maxSteps: { low: 40, medium: 120, high: 320 },
   /**
    * Roughness-based blur (0 disables blur and its extra passes). Kept off: its combiner
    * smears across the floor/sky depth edge and draws a visible line on the horizon.
    */
   blurDispersionStrength: { low: 0, medium: 0, high: 0 },
-  strength: 2.4,
+  strength: 3.2,
   /** Fresnel boost at grazing angles. Off: it washed the dark floor out to sky colour. */
   useFresnel: false,
   /** World-space ray length. m */
-  maxDistance: 12,
-  /** Ray-march step in screen pixels (larger = faster, coarser). */
-  step: 3,
-  thickness: 0.15,
+  maxDistance: 24,
+  /** Ray-march step in screen pixels per tier (larger = faster, coarser). */
+  step: { low: 4, medium: 2, high: 1 },
+  thickness: 0.1,
   reflectionSpecularFalloffExponent: 1.4,
   /** Only surfaces at least this reflective get SSR: the lacquered floor (~9%), not the robot shell (4%). */
   reflectivityThreshold: 0.06,

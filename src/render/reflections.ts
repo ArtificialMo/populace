@@ -28,7 +28,13 @@ export function createReflections(
   ssr.ssrDownsample = R.downsample[quality];
   ssr.maxSteps = R.maxSteps[quality];
   ssr.maxDistance = R.maxDistance;
-  ssr.step = R.step;
+  ssr.step = R.step[quality];
+  // Refine hits with a binary search (sharper contact, fewer stair-step artefacts).
+  ssr.enableAutomaticThicknessComputation = false;
+  ssr.selfCollisionNumSkip = 1;
+  // SSR models the mirror clear coat, not the semi-gloss base: no roughness jitter
+  // (it scattered rays per pixel and made the reflection speckled/noisy).
+  ssr.roughnessFactor = 0;
   ssr.thickness = R.thickness;
   ssr.strength = R.strength;
   ssr.reflectionSpecularFalloffExponent = R.reflectionSpecularFalloffExponent;

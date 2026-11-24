@@ -3,7 +3,7 @@ import { ROOT } from "./releases.ts";
 
 /** Start `vite preview` for dist/ on a port and wait until it answers. */
 export async function servePreview(port: number): Promise<{ url: string; stop: () => void }> {
-  const proc: ChildProcess = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], { cwd: ROOT, stdio: "ignore" });
+  const proc: ChildProcess = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], { cwd: ROOT, stdio: "ignore", shell: process.platform === "win32" });
   const url = `http://localhost:${port}/`;
   for (let i = 0; i < 120; i++) {
     try {
