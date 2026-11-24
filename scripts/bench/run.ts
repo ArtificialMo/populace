@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { launch } from "../lib/browser.ts";
 import { ROOT } from "../lib/releases.ts";
 import { join } from "node:path";
+import { servePreview } from "../lib/serve.ts";
 
 const { values } = parseArgs({
   options: {
@@ -22,6 +23,8 @@ const { values } = parseArgs({
     "strict-timing": { type: "boolean", default: false },
     width: { type: "string", default: "1280" },
     height: { type: "string", default: "720" },
+    /** Start a preview server for dist/ instead of using --url. */
+    serve: { type: "boolean", default: false },
   },
 });
 
@@ -38,6 +41,8 @@ const BUDGETS = {
 };
 const TOLERANCE = { drawCalls: 1.1, triangles: 1.1, activeMeshes: 1.15, brotliBytes: 1.05 };
 
+const server = values.serve ? await servePreview(4178) : null;
+if (server) values.url = server.url;
 const browser = await launch();
 const ctx = await browser.newContext({ viewport: { width: Number(values.width), height: Number(values.height) }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
@@ -49,6 +54,7 @@ await browser.close();
 const payload = JSON.parse(execFileSync(process.execPath, [join(ROOT, "scripts/bench/payload.ts"), values.url!], { encoding: "utf8" }));
 result.download = { files: payload.files, rawBytes: payload.rawBytes, gzipBytes: payload.gzipBytes, brotliBytes: payload.brotliBytes };
 
+server?.stop();
 mkdirSync(join(ROOT, "bench", "results"), { recursive: true });
 const out = join(ROOT, "bench", "results", `v${String(result.version).padStart(3, "0")}-${Date.now()}.json`);
 writeFileSync(out, JSON.stringify(result, null, 2));

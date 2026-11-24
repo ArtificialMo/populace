@@ -30,7 +30,8 @@ export async function launch(headless = true): Promise<Browser> {
   } catch {
     /* use system Vulkan */
   }
-  return chromium.launch({ headless, args: WEBGPU_ARGS, executablePath, env });
+  // Full Chromium (new headless) rather than headless-shell: WebGPU canvas presentation needs it.
+  return chromium.launch({ headless, args: WEBGPU_ARGS, executablePath, env, channel: executablePath ? undefined : "chromium" });
 }
 
 export const desktop: BrowserContextOptions = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };

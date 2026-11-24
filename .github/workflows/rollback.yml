@@ -1,0 +1,25 @@
+name: Rollback production
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: "Cloudflare Pages deployment id (empty = previous production deployment)"
+        required: false
+      dry_run:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: node scripts/release/rollback.ts ${{ inputs.deployment && format('--deployment {0}', inputs.deployment) || '' }} ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

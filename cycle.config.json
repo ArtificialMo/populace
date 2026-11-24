@@ -1,0 +1,50 @@
+{
+  "$comment": "Autonomous release cycle settings. Changes to this file are human-only (protected path).",
+  "votingPeriodHours": 48,
+  "minHoursBetweenReleases": 24,
+  "maxFeaturesPerRelease": 3,
+  "maxFixesPerRelease": 5,
+  "minLikesForFeature": 2,
+  "dryRun": true,
+  "x": {
+    "account": "playbotho",
+    "maxRepliesToFetch": 3000,
+    "minAccountAgeDays": 7
+  },
+  "site": {
+    "pagesProject": "botho",
+    "productionBranch": "main",
+    "previewBranch": "release-candidate"
+  },
+  "safety": {
+    "blockedUsers": [],
+    "allowedPaths": [
+      "src/",
+      "public/",
+      "tests/",
+      "releases/",
+      "index.html",
+      "bench/baseline.json",
+      "docs/devlog/"
+    ],
+    "protectedPaths": [
+      ".github/",
+      "scripts/",
+      "functions/",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "cycle.config.json",
+      "wrangler.toml",
+      "package.json",
+      "package-lock.json",
+      "vite.config.ts",
+      "playwright.config.ts",
+      "vitest.config.ts",
+      ".gitignore",
+      "releases/001.json",
+      "src/config/brand.ts"
+    ],
+    "maxChangedFiles": 60,
+    "maxDiffLines": 6000
+  }
+}

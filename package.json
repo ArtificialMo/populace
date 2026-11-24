@@ -10,7 +10,24 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p functions/tsconfig.json",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "bench": "node scripts/bench/run.ts --serve",
+    "bench:baseline": "node scripts/bench/run.ts --serve --update-baseline",
+    "payload": "node scripts/bench/payload.ts",
+    "check": "npm run typecheck && npm test && npm run build && npm run e2e && npm run bench",
+    "screenshot": "node scripts/dev/screenshot.ts",
+    "site": "node scripts/site/assemble.ts",
+    "og": "node scripts/release/og-image.ts",
+    "cycle:due": "node scripts/cycle/due.ts",
+    "cycle:collect": "node scripts/cycle/collect.ts",
+    "cycle:guard": "node scripts/guard/policy.ts",
+    "archive": "node scripts/release/archive.ts",
+    "release": "node scripts/release/release.ts",
+    "release:dry": "node scripts/release/release.ts --dry-run",
+    "verify": "node scripts/release/verify.ts",
+    "rollback": "node scripts/release/rollback.ts"
   },
   "dependencies": {
     "@babylonjs/core": "^9.37.2"

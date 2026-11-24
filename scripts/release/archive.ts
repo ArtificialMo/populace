@@ -24,6 +24,8 @@ const { positionals, values } = parseArgs({
     dir: { type: "string", default: join(ROOT, "dist") },
     out: { type: "string" },
     "dry-run": { type: "boolean", default: false },
+    /** Allow replacing an archived version that was never published (retry after a failed release). */
+    "replace-unpublished": { type: "boolean", default: false },
   },
 });
 const cmd = positionals[0];
@@ -44,7 +46,16 @@ async function upload(): Promise<void> {
   }
   const r2 = new R2();
   if (await r2.head(`${prefix}.archive.json`)) {
-    throw new Error(`${prefix} already archived. Versions are immutable; publish a new version instead.`);
+    let publishedAtHead = true;
+    try {
+      publishedAtHead = JSON.parse(execSync(`git show HEAD:releases/${pad(version)}.json`, { encoding: "utf8" })).status === "published";
+    } catch {
+      /* not in git: treat as published to be safe */
+    }
+    if (!values["replace-unpublished"] || publishedAtHead) {
+      throw new Error(`${prefix} already archived. Published versions are immutable; publish a new version instead.`);
+    }
+    console.warn(`replacing unpublished archive ${prefix} (previous release attempt failed)`);
   }
   for (const f of manifest.files) {
     const body = readFileSync(join(values.dir!, f.path));

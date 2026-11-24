@@ -23,6 +23,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${PORT}/`,
     launchOptions: { args: WEBGPU_ARGS, executablePath },
+    channel: executablePath ? undefined : "chromium",
     viewport: { width: 640, height: 360 },
     trace: "off",
   },

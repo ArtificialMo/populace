@@ -1,0 +1,35 @@
+name: CI
+on:
+  push:
+    branches: [main, "cycle/**"]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      # Deterministic performance gate (draw calls, triangles, download size).
+      # Frame timings from CI's software renderer are informational only.
+      - run: npm run bench -- --width 640 --height 360
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-and-reports
+          path: |
+            bench/results/
+            playwright-report/
+          if-no-files-found: ignore
