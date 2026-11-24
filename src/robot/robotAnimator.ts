@@ -79,6 +79,14 @@ export class RobotAnimator {
   private readonly brace = new Spring(0, 9, 1);
   private landT = -1;
   private landDepth = 0;
+  /** Idle personality: current act (wave / look around / foot tap), sitting and dozing. */
+  private idleAct: "wave" | "look" | "tap" | null = null;
+  private idleActT = 0;
+  private idleActDur = 0;
+  private nextIdleAct: number = A.idleFirstAct;
+  private waved = false;
+  private lookAroundSide = 1;
+  private sitW = 0;
   /** Landing stumble (trunk pitch / stagger) and arm follow-through: underdamped springs. */
   private readonly stumblePitch = new Spring(0, 1.9, 0.32);
   private readonly stumbleRoll = new Spring(0, 2.1, 0.3);
@@ -153,6 +161,47 @@ export class RobotAnimator {
     const still = speed < 0.15 && s.grounded;
     this.idleTime = still ? this.idleTime + dt : 0;
     const idleW = smoothstep(0.1, 0.8, this.idleTime);
+
+    // ---- Idle personality: wave, look around, tap a foot; sit down and doze when left alone ----
+    if (!still) {
+      // Woken up (or never idle): a startled wide-eyed hop if he was sitting.
+      if (this.sitW > 0.3) {
+        this.eyeScale.impulse(4);
+        this.stretch.impulse(1.4);
+        this.antPitch.impulse(-4);
+      }
+      this.idleAct = null;
+      this.waved = false;
+      this.nextIdleAct = A.idleFirstAct;
+    }
+    const sitting = still && this.idleTime > A.idleSitAfter;
+    // Sit down slowly, stand up quickly.
+    this.sitW = damp(this.sitW, sitting ? 1 : 0, sitting ? 2.2 : 9, dt);
+    const sitW = smoothstep(0, 1, this.sitW);
+    const dozeW = smoothstep(A.idleSitAfter + A.idleDozeAfter, A.idleSitAfter + A.idleDozeAfter + 2.5, this.idleTime) * (still ? 1 : 0);
+    if (still && !sitting && !this.idleAct && this.idleTime > this.nextIdleAct) {
+      const r = this.rand();
+      this.idleAct = !this.waved ? "wave" : r < 0.4 ? "look" : r < 0.75 ? "tap" : "wave";
+      this.waved = true;
+      this.idleActT = 0;
+      this.idleActDur = this.idleAct === "wave" ? 1.8 : this.idleAct === "look" ? 2.6 : 1.6;
+      this.lookAroundSide = this.rand() < 0.5 ? -1 : 1;
+    }
+    let waveW = 0;
+    let lookW = 0;
+    let tapW = 0;
+    if (this.idleAct) {
+      this.idleActT += dt;
+      const w = smoothstep(0, 0.35, this.idleActT) * (1 - smoothstep(this.idleActDur - 0.4, this.idleActDur, this.idleActT));
+      if (this.idleAct === "wave") waveW = w;
+      else if (this.idleAct === "look") lookW = w;
+      else tapW = w;
+      if (this.idleActT >= this.idleActDur || sitting) {
+        this.idleAct = null;
+        const [a, b] = A.idleActEvery;
+        this.nextIdleAct = this.idleTime + a + this.rand() * (b - a);
+      }
+    }
     const t = s.time;
     const breathe = Math.sin((t * TAU) / 3.4);
 
@@ -203,7 +252,8 @@ export class RobotAnimator {
 
     // ---- Pelvis ----
     const hipDrop = clamp(this.hipDrop.update(0, dt), -A.maxLandingDrop, 0.08) + crouchDrop;
-    const pelvisY = RIG.pelvisHeight + pose.pelvisY + hipDrop - idleW * 0.006 * (1 + breathe) + airW * 0.02;
+    const pelvisYStand = RIG.pelvisHeight + pose.pelvisY + hipDrop - idleW * 0.006 * (1 + breathe) + airW * 0.02;
+    const pelvisY = lerp(pelvisYStand, A.sitPelvisHeight + dozeW * breathe * 0.003, sitW);
     const bob = pose.bob;
     r.pelvis.position.y = pelvisY;
     r.pelvis.position.x = idleW * noise1(t * 0.35, 1) * 0.012 + pose.pelvisX;
@@ -212,7 +262,7 @@ export class RobotAnimator {
 
     // ---- Spine ----
     const st = this.stretch.update(0, dt);
-    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean, pose.spineYaw, pose.spineRoll + bank * 0.25 + stumbleR);
+    r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean + sitW * -0.06 + dozeW * (0.26 + breathe * 0.02), pose.spineYaw, pose.spineRoll + bank * 0.25 + stumbleR);
     r.pelvis.rotation.z += stumbleR * 0.4;
     const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
     const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
@@ -232,6 +282,17 @@ export class RobotAnimator {
       tgt.y = lerp(f.y, RIG.ankleHeight + air[1] + (s.vy < 0 ? -0.05 : 0), airW);
       tgt.pitch = lerp(f.pitch, -0.2, airW);
       tgt.yaw = lerp(f.yaw, 0, airW);
+      // Foot tap (right foot): toes lift and tap the floor.
+      if (i === 0 && tapW > 0) tgt.pitch -= tapW * 0.32 * Math.max(0, Math.sin(t * 10));
+      // Sitting on the floor: legs out in front, toes up, splayed a little.
+      if (sitW > 0) {
+        const side = i === 0 ? 1 : -1;
+        tgt.x = lerp(tgt.x, side * 0.115, sitW);
+        tgt.z = lerp(tgt.z, 0.27 + (i === 0 ? 0.015 : -0.01), sitW);
+        tgt.y = lerp(tgt.y, RIG.ankleHeight + 0.01, sitW);
+        tgt.pitch = lerp(tgt.pitch, -0.55, sitW);
+        tgt.yaw = lerp(tgt.yaw, 0.25, sitW);
+      }
       solveLeg3D(r.legs[i] as LegRig, r.pelvis, tgt);
     }
 
@@ -253,6 +314,19 @@ export class RobotAnimator {
       arm.shoulder.rotation.y = lerp(a.cross, 0, airW);
       arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * wParam - Math.abs(fling) * 0.5, -0.55, airW);
       arm.hand.rotation.x = -0.15;
+      // Sitting: hands rest beside the body on the floor.
+      if (sitW > 0) {
+        arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, 0.15 + dozeW * 0.1, sitW);
+        arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, sideSign * 0.42, sitW);
+        arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.25, sitW);
+      }
+      // Wave (right arm): raised out to the side, hand waving side to side.
+      if (i === 0 && waveW > 0) {
+        arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, -0.25, waveW);
+        arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, sideSign * (2.45 + 0.3 * Math.sin(t * 11)), waveW);
+        arm.shoulder.rotation.y = lerp(arm.shoulder.rotation.y, 0, waveW);
+        arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.5 + 0.2 * Math.sin(t * 11 + 0.6), waveW);
+      }
     }
 
     // ---- Head: stabilise, look into turns, look at the camera when idle ----
@@ -266,8 +340,11 @@ export class RobotAnimator {
     // Keep the gaze forward: cancel the net shoulder yaw (pelvis swivel + torso counter-twist).
     // Gait cancellation is applied directly (springs at ~2 Hz would lag a ~3 Hz gait and
     // make the head wobble); the springs only smooth deliberate looks.
+    // Look around (idle act), then settle; dozing: head drops forward.
+    if (lookW > 0) lookYaw = lerp(lookYaw, this.lookAroundSide * 0.75 * Math.sin(Math.min(1, this.idleActT / 2.2) * Math.PI * 1.5), lookW);
+    lookYaw = lerp(lookYaw, 0, dozeW);
     const hy = this.headYaw.update(lookYaw, dt) - (r.pelvis.rotation.y + r.spine.rotation.y) * 0.95;
-    const hp = this.headPitch.update(-crouchLean * 0.6 - lean * 0.55 + idleW * (noise1(t * 0.27, 4) * 0.06 - 0.02) - airW * 0.08, dt);
+    const hp = this.headPitch.update(dozeW * (0.5 + breathe * 0.05) - sitW * 0.1 - crouchLean * 0.6 - lean * 0.55 + idleW * (noise1(t * 0.27, 4) * 0.06 - 0.02) - airW * 0.08, dt);
     // Keep the head level: cancel part of the trunk's roll (pelvis list + trunk tilt).
     const hr = this.headRoll.update(-bank * 0.6 + idleW * noise1(t * 0.19, 3) * 0.06, dt) - (r.pelvis.rotation.z + r.spine.rotation.z) * pose.headLevel;
     r.neck.rotation.set(hp * 0.5, hy * 0.4, hr * 0.4);
@@ -293,7 +370,7 @@ export class RobotAnimator {
       this.antTipPitch.impulse(-5 * k);
       this.antCoil.impulse(-6 * k);
     }
-    const ap = clamp(this.antPitch.update(lean * 1.3 - s.vy * 0.03 + bob * 7, dt), -1.1, 1.1);
+    const ap = clamp(this.antPitch.update(lean * 1.3 - s.vy * 0.03 + bob * 7 + dozeW * 0.85, dt), -1.1, 1.1);
     const ar = clamp(this.antRoll.update(-bank * 1.8 + (r.pelvis.rotation.z + r.spine.rotation.z) * 2.5, dt), -1, 1);
     const tp = clamp(this.antTipPitch.update(ap, dt), -1.4, 1.4);
     const tr = clamp(this.antTipRoll.update(ar, dt), -1.3, 1.3);
@@ -316,9 +393,11 @@ export class RobotAnimator {
       expr = "squeeze";
     } else if (!s.grounded && airW > 0.4) expr = "wide";
     else if (run > 0.7 && speed > movement.runSpeed * 0.8) expr = "squint";
-    const target = expr === "squeeze" ? 0.18 : expr === "wide" ? 1.16 : expr === "squint" ? 0.72 : 1;
+    let target = expr === "squeeze" ? 0.18 : expr === "wide" ? 1.16 : expr === "squint" ? 0.72 : 1;
+    // Drowsy when sitting, sleepy slits when dozing; happy squint while waving.
+    target = Math.min(target, lerp(1, 0.6, sitW), lerp(1, 0.1, dozeW), lerp(1, 0.55, waveW));
     this.blinkTimer -= dt;
-    if (this.blinkTimer <= 0 && this.blinkT < 0 && expr !== "squeeze") {
+    if (this.blinkTimer <= 0 && this.blinkT < 0 && expr !== "squeeze" && dozeW < 0.5) {
       this.blinkT = 0;
       this.blinkTimer = A.blinkInterval * (0.4 + this.rand() * 1.2);
     }

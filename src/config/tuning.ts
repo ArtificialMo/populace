@@ -126,6 +126,14 @@ export const animation = {
   landStumbleRoll: 1.8,
   /** Arm follow-through on landing: arms fling forward/out, overshoot, settle. */
   landArmFling: 7,
+  /** Idle personality: first little act (a wave), then a random act every few seconds. s */
+  idleFirstAct: 4.5,
+  idleActEvery: [5, 8],
+  /** Sits down after this long idle, dozes off a few seconds later. s */
+  idleSitAfter: 25,
+  idleDozeAfter: 4,
+  /** Pelvis height when sitting on the floor. m */
+  sitPelvisHeight: 0.115,
   /** Seconds standing still before the robot looks at the camera. */
   idleLookAtCameraDelay: 2.8,
   /** Average seconds between blinks. */
