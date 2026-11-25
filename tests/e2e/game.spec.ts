@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Game } from "../../src/game/game.ts";
 import { openGame, state } from "./helpers.ts";
 
 test("boots on WebGPU without errors or external requests", async ({ page }) => {
@@ -86,9 +87,12 @@ test("screen-space reflections run cleanly and can be shed at runtime", async ({
   expect(await page.evaluate("!!window.__game.ssr")).toBe(true);
   await page.waitForTimeout(1500);
   const before = (await page.evaluate("window.__game.stats().frames")) as number;
-  // Simulate a device that is still too slow at minimum resolution.
+  // Simulate a device that stays too slow at minimum resolution. Shedding is staged:
+  // motion blur (if any) first, then cheaper reflections, then reflections off.
   await page.evaluate("window.__game.resolution.onStruggling()");
-  expect(await page.evaluate("window.__game.ssr")).toBeNull();
+  expect(await page.evaluate("window.__game.ssr ? window.__game.ssr.ssrDownsample : -1")).toBe(2);
+  await page.evaluate("window.__game.resolution.onStruggling()");
+  expect(await page.evaluate("window.__game.ssr === null")).toBe(true);
   await page.waitForTimeout(1500);
   expect(await page.evaluate("window.__game.stats().frames")).toBeGreaterThan(before);
   expect(w.errors).toEqual([]);
@@ -98,6 +102,33 @@ test("screen-space reflections run cleanly and can be shed at runtime", async ({
 test("?ssr=0 disables reflections", async ({ page }) => {
   await openGame(page, "quality=high&scale=0.5&ssr=0");
   expect(await page.evaluate("window.__game.ssr")).toBeNull();
+});
+
+test("the dust mesh renders only while puffs are alive", async ({ page }) => {
+  await openGame(page, "quality=high&scale=0.5");
+  const samples = await page.evaluate(async () => {
+    const game = (window as unknown as { __game: Game }).__game;
+    const dust = game.groundFx!;
+    game.paused = true;
+    const sample = async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      return {
+        instances: dust.dustMesh.thinInstanceCount,
+        active: game.scene.getActiveMeshes().indexOf(dust.dustMesh) !== -1,
+      };
+    };
+    const idle = await sample();
+    dust.land(10);
+    game.simulate(0.2);
+    const landing = await sample();
+    game.simulate(2);
+    const expired = await sample();
+    return { idle, landing, expired };
+  });
+  expect(samples.idle).toEqual({ instances: 0, active: false });
+  expect(samples.landing.instances).toBeGreaterThan(0);
+  expect(samples.landing.active).toBe(true);
+  expect(samples.expired).toEqual({ instances: 0, active: false });
 });
 
 test("high-quality gameplay stays within 50 draw calls per frame", async ({ page }) => {
