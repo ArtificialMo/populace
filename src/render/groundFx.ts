@@ -7,6 +7,7 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { createDustMaterial } from "./dustMaterial.ts";
 import { groundFx as GFX, wind as WIND, type QualityTier } from "../config/graphics.ts";
 import { rng } from "../core/math.ts";
 
@@ -65,6 +66,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   printMesh.rotation.x = Math.PI / 2;
   printMesh.bakeCurrentTransformIntoVertices();
   printMesh.material = printMat;
+  printMesh.hasVertexAlpha = true;
   printMesh.isPickable = false;
   printMesh.applyFog = true;
   printMesh.alwaysSelectAsActiveMesh = true;
@@ -78,24 +80,8 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   let printNext = 0;
 
   // ---------- Dust ----------
-  const dustTex = new DynamicTexture("dustTex", { width: 64, height: 64 }, scene, true);
-  {
-    const ctx = dustTex.getContext() as CanvasRenderingContext2D;
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, "rgba(255,255,255,0.9)");
-    g.addColorStop(0.5, "rgba(255,255,255,0.35)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    dustTex.hasAlpha = true;
-    dustTex.update(false);
-  }
-  const dustMat = new PBRMaterial("dustMat", scene);
-  dustMat.unlit = true;
-  dustMat.albedoColor = new Color3(1, 1, 1);
-  dustMat.albedoTexture = dustTex;
-  dustMat.opacityTexture = dustTex;
-  dustMat.disableDepthWrite = true;
+  // Analytic Gaussian puffs with per-instance colour/alpha (see dustMaterial.ts).
+  const dustMat = createDustMaterial(scene);
   const dustMesh = CreatePlane("dust", { size: 1 }, scene);
   dustMesh.material = dustMat;
   dustMesh.isPickable = false;
@@ -115,7 +101,8 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     d.age = 0;
     d.life = G.dust.life * (0.7 + rand() * 0.6);
     d.size = size;
-    d.grow = size * (1.5 + rand());
+    // Spread factor: the puff's area grows ~(1 + grow) times over its life.
+    d.grow = 3 + rand() * 2.5;
   };
 
   // ---------- Wind ----------
@@ -198,9 +185,6 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       printMesh.thinInstanceBufferUpdated("color");
 
       // ---- Dust: drift with wind, rise, grow, fade; billboard toward camera ----
-      const view = camera.getViewMatrix();
-      const inv = view.clone().invert();
-      const camRot = Quaternion.FromRotationMatrix(inv.getRotationMatrix());
       // Only live puffs are drawn: packed at the front, and the instance count follows.
       let live = 0;
       for (let k = 0; k < D; k++) {
@@ -209,18 +193,25 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         const u = d.age / d.life;
         if (u >= 1) continue;
         const i = live++;
-        d.v.x += (wind.x * 0.6 - d.v.x) * dt * 1.5;
-        d.v.z += (wind.z * 0.6 - d.v.z) * dt * 1.5;
-        d.v.y *= 1 - Math.min(1, 2 * dt);
+        // No wind: puffs coast out, slow down with air drag and rise a touch.
+        const drag = 1 - Math.min(1, 3 * dt);
+        d.v.x *= drag;
+        d.v.z *= drag;
+        d.v.y = d.v.y * (1 - Math.min(1, 2 * dt)) + 0.05 * dt;
         d.p.addInPlace(d.v.scale(dt));
-        const s = d.size + d.grow * Math.sqrt(u);
+        // Diffusion: the puff spreads (width ~ sqrt of time) and its peak thins with the
+        // spread area, keeping the total dust constant; it blurs into the air, not a fade.
+        const s = d.size * Math.sqrt(1 + d.grow * u);
         // Keep the camera-facing puff above the floor plane so the floor never cuts it.
         if (d.p.y < s * 0.5 + 0.005) d.p.y = s * 0.5 + 0.005;
         tmpV.set(s, s, s);
-        Matrix.ComposeToRef(tmpV, camRot, d.p, tmpM);
+        // Centre + size only; the shader faces the quad to the camera.
+        Matrix.ScalingToRef(tmpV.x, tmpV.y, tmpV.z, tmpM);
+        tmpM.setTranslationFromFloats(d.p.x, d.p.y, d.p.z);
         tmpM.copyToArray(dustMatrices, i * 16);
         const c = G.dust.color;
-        dustColors.set([c[0], c[1], c[2], G.dust.opacity * (1 - u) * (1 - u) * Math.min(1, u * 8)], i * 4);
+        const thin = (d.size / s) * (d.size / s);
+        dustColors.set([c[0], c[1], c[2], G.dust.opacity * thin * Math.min(1, u * 12)], i * 4);
       }
       dustMesh.thinInstanceCount = live;
       // With 0 instances Babylon would draw the base quad itself.
