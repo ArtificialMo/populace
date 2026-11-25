@@ -32,3 +32,23 @@ describe("math", () => {
     expect(c.advance(10)).toBe(8); // spiral-of-death guard
   });
 });
+
+describe("Spring stability", () => {
+  // Phones run at 20-60 fps: stiff springs used to blow up there (the robot got shakier until it broke).
+  for (const fps of [144, 60, 30, 20, 10]) {
+    it(`a stiff, critically damped spring settles at ${fps} fps`, () => {
+      const s = new Spring(0, 9, 1);
+      s.impulse(1);
+      let last = 0;
+      for (let i = 0; i < fps * 5; i++) last = s.update(0, 1 / fps);
+      expect(Math.abs(last)).toBeLessThan(1e-3);
+    });
+  }
+  it("a bouncy spring stays bounded at 20 fps", () => {
+    const s = new Spring(0, 7, 0.1);
+    s.impulse(5);
+    let peak = 0;
+    for (let i = 0; i < 200; i++) peak = Math.max(peak, Math.abs(s.update(0, 1 / 20)));
+    expect(peak).toBeLessThan(1);
+  });
+});

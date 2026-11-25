@@ -49,9 +49,18 @@ export class Spring {
   }
   update(target: number, dt: number): number {
     const w = TAU * this.frequency;
-    const accel = w * w * (target - this.value) - 2 * this.damping * w * this.velocity;
-    this.velocity += accel * dt;
-    this.value += this.velocity * dt;
+    // Semi-implicit Euler is only stable while w*dt (and 2*damping*w*dt) stay small. Low frame
+    // rates (phones at 20-60 fps) break that for stiff springs and the motion blows up, so long
+    // frames are split into small substeps.
+    const stiff = w * Math.max(1, 2 * this.damping);
+    const n = Math.min(32, Math.max(1, Math.ceil((stiff * dt) / 0.25)));
+    const h = dt / n;
+    for (let i = 0; i < n; i++) {
+      const accel = w * w * (target - this.value) - 2 * this.damping * w * this.velocity;
+      this.velocity += accel * h;
+      this.value += this.velocity * h;
+    }
+    if (!Number.isFinite(this.value) || !Number.isFinite(this.velocity)) this.reset(target);
     return this.value;
   }
   impulse(v: number): void {
