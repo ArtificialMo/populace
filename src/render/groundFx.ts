@@ -8,6 +8,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { createDustMaterial } from "./dustMaterial.ts";
+import { sunDirection } from "./environment.ts";
 import { groundFx as GFX, wind as WIND, type QualityTier } from "../config/graphics.ts";
 import { rng } from "../core/math.ts";
 
@@ -81,7 +82,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
 
   // ---------- Dust ----------
   // Analytic Gaussian puffs with per-instance colour/alpha (see dustMaterial.ts).
-  const dustMat = createDustMaterial(scene);
+  const dustMat = createDustMaterial(scene, sunDirection(), G.dust.light);
   const dustMesh = CreatePlane("dust", { size: 1 }, scene);
   dustMesh.material = dustMat;
   dustMesh.isPickable = false;

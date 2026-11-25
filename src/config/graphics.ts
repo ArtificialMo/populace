@@ -271,6 +271,8 @@ export const groundFx = {
     /** Running speed (0..1 run blend) above which steps leave a dust trail. */
     trailRun: 0.4,
     color: [0.82, 0.77, 0.71],
+    /** Lighting on the puffs (lit as soft spheres): sun, sky fill and warm floor bounce. */
+    light: { sun: [0.95, 0.85, 0.72], sky: [0.4, 0.45, 0.55], bounce: [0.22, 0.18, 0.14] },
   },
 } as const;
 
