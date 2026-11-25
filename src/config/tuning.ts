@@ -153,6 +153,16 @@ export const animation = {
   /** Spring for the lag: frequency (Hz) and damping (lower = more overshoot). */
   turnLagFrequency: 1.6,
   turnLagDamping: 0.32,
+  /**
+   * DISNEY PRINCIPLES (tuning).
+   * Squash & stretch in the air: body stretch per m/s of vertical speed (volume preserved).
+   */
+  airStretchPerSpeed: 0.04,
+  airStretchMax: 0.22,
+  /** Anticipation: counter-lean back (rad/s kick) when setting off from standing. */
+  startAnticipation: 1.6,
+  /** Follow-through: forward pitch kick (rad/s) when braking hard from a run. */
+  stopFollowThrough: 4.5,
   /** Seconds standing still before the robot looks at the camera. */
   idleLookAtCameraDelay: 2.8,
   /** Average seconds between blinks. */

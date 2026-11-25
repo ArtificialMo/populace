@@ -90,6 +90,12 @@ export class RobotAnimator {
   /** Turn overshoot: body (chest/arms) and head lag springs, the head looser than the chest. */
   private readonly turnBody = new Spring(0, 1.6, 0.32);
   private readonly turnHead = new Spring(0, 1.3, 0.28);
+  /** Disney principles: start anticipation / stop follow-through (trunk pitch), wave timing. */
+  private readonly pitchKick = new Spring(0, 2.2, 0.3);
+  private prevSpeed = 0;
+  private braking = false;
+  private waveRelease = new Spring(0, 2.8, 0.3);
+  private prevWaveW = 0;
   /** Dizzy easter egg: seconds since it started (-1 = not dizzy). */
   private dizzyT = -1;
 
@@ -181,7 +187,17 @@ export class RobotAnimator {
 
     // ---- Lean, bank ----
     const accel = clamp(s.forwardAccel * A.accelLean, -A.maxAccelLean, A.maxAccelLean);
-    const lean = this.lean.update(run * A.runLean + accel * (s.grounded ? 1 : 0.3) + airW * 0.06, dt);
+    if (s.grounded) {
+      // Anticipation: setting off from standing, the trunk first rocks back, then leans in.
+      if (this.prevSpeed < 0.25 && speed >= 0.25 && s.forwardAccel > 4) this.pitchKick.impulse(-A.startAnticipation);
+      // Follow-through: braking hard from a run, the trunk keeps going and springs back.
+      const braking = this.prevSpeed > movement.walkSpeed * 0.9 && s.forwardAccel < -12;
+      if (braking && !this.braking) this.pitchKick.impulse(A.stopFollowThrough);
+      this.braking = braking;
+    }
+    this.prevSpeed = speed;
+    const kick = this.pitchKick.update(0, dt);
+    const lean = kick + this.lean.update(run * A.runLean + accel * (s.grounded ? 1 : 0.3) + airW * 0.06, dt);
     const bankTarget = clamp(-s.yawRate * speed * A.turnBank, -A.maxTurnBank, A.maxTurnBank);
     // ---- Turn overshoot: parts trail a fast turn, then swing past and settle ----
     this.turnBody.frequency = A.turnLagFrequency;
@@ -329,9 +345,12 @@ export class RobotAnimator {
     const st = this.stretch.update(0, dt);
     r.spine.rotation.set(lean - accel * 0.2 + pose.spinePitch + crouchLean + dizzySway * 0.1 * Math.cos(dT * 3.1) + sitW * -0.06 + dozeW * (0.26 + breathe * 0.02), pose.spineYaw + turnLag * 0.8, pose.spineRoll + bank * 0.25 + stumbleR + dizzySway * 0.14 * Math.sin(dT * 3.1));
     r.pelvis.rotation.z += stumbleR * 0.4;
-    const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012;
+    // Squash & stretch: in the air the body stretches with vertical speed (rising and falling)
+    // and rounds out at the apex; volume is preserved (xz = 1/sqrt(y)).
+    const airStretch = airW * clamp(Math.abs(s.vy) * A.airStretchPerSpeed, 0, A.airStretchMax) - airW * (1 - clamp(Math.abs(s.vy) / 3, 0, 1)) * 0.04;
+    const sy = 1 + clamp(st * 0.06, -0.14, 0.14) + idleW * breathe * 0.012 + airStretch;
     const sxz = 1 - clamp(st * 0.035, -0.08, 0.08);
-    r.spine.scaling.set(sxz, sy, sxz);
+    r.spine.scaling.set(sxz / Math.sqrt(Math.max(0.5, 1 + airStretch)), sy, sxz / Math.sqrt(Math.max(0.5, 1 + airStretch)));
 
     // ---- Legs: 3D IK in pelvis space; in the air, blend to a tucked jump pose ----
     const legsAir: Array<[number, number]> = [
@@ -373,13 +392,15 @@ export class RobotAnimator {
       const idleSway = idleW * (noise1(t * 0.5, sideSign + 5) * 0.05 + breathe * 0.02);
       // In the air: arms up and out, flailing a little on the way down.
       const flail = s.vy < 0 ? Math.sin(t * 22 + sideSign) * 0.12 : 0;
+      // Exaggeration at the apex: arms float up while the body hangs, then drop as it falls.
+      const apexFloat = airW * (1 - clamp(Math.abs(s.vy) / 2.5, 0, 1)) * 0.35;
       // Brace: arms swing back ready to throw up; landing: arms dip forward a little.
       // Landing follow-through: arms fling forward and out, overshoot back, settle; the
       // stagger throws the arms out on the side the body tips toward (balance).
       const crouchArms = braceAmt * A.jumpSquatArms - landAmt * 0.25 - fling * 0.9;
       const balance = Math.max(0, -stumbleR * sideSign) * 1.6;
       arm.shoulder.rotation.x = lerp(a.pitch + lean * 0.3 + idleSway + crouchArms, -0.7 + flail, airW);
-      arm.shoulder.rotation.z = lerp(a.spread + sideSign * (idleW * 0.03 + Math.abs(fling) * 0.35 + balance), sideSign * (1.05 + flail), airW);
+      arm.shoulder.rotation.z = sideSign * apexFloat + lerp(a.spread + sideSign * (idleW * 0.03 + Math.abs(fling) * 0.35 + balance), sideSign * (1.05 + flail), airW);
       // Arms swing out on the trailing side of a fast turn, then follow through.
       arm.shoulder.rotation.y = lerp(a.cross, 0, airW) + turnLag * 0.9;
       arm.shoulder.rotation.z += Math.max(0, turnLag * sideSign) * 0.6;
@@ -396,7 +417,16 @@ export class RobotAnimator {
         arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, sideSign * 0.42, sitW);
         arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.25, sitW);
       }
-      // Wave (right arm): raised out to the side, hand waving side to side.
+      // Wave (right arm). Anticipation: the arm first dips in toward the body; follow-through:
+      // as it comes down it overshoots past rest and springs back.
+      if (i === 0) {
+        const ant = waveW > 0 && this.idleActT < 0.3 ? Math.sin((this.idleActT / 0.3) * Math.PI) : 0;
+        if (this.prevWaveW > 0.5 && waveW <= 0.5 && this.idleAct === "wave") this.waveRelease.impulse(-5);
+        if (this.prevWaveW > 0 && waveW === 0) this.waveRelease.impulse(-3);
+        this.prevWaveW = waveW;
+        const rel = this.waveRelease.update(0, dt);
+        arm.shoulder.rotation.z += sideSign * (-0.22 * ant + rel * 0.25);
+      }
       if (i === 0 && waveW > 0) {
         arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, -0.25, waveW);
         arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, sideSign * (2.45 + 0.3 * Math.sin(t * 11)), waveW);

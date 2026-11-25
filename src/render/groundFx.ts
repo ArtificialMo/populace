@@ -199,8 +199,11 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       // ---- Dust: drift, swell, then shrink to nothing as one solid piece ----
       // Only live puffs are drawn: they're packed at the front and the instance count follows.
       let live = 0;
-      const put = (slot: number, x: number, y: number, z: number, sx: number, sy: number) => {
-        Matrix.ScalingToRef(sx, sy, sx, tmpM);
+      // Squash & stretch: a fast puff stretches along its travel direction, rounding out as it slows.
+      const put = (slot: number, x: number, y: number, z: number, sx: number, sy: number, yaw: number, stretch: number) => {
+        tmpV.set(sx * stretch, sy / Math.sqrt(stretch), sx / Math.sqrt(stretch));
+        Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, tmpQ);
+        Matrix.ComposeToRef(tmpV, tmpQ, Vector3.ZeroReadOnly, tmpM);
         tmpM.setTranslationFromFloats(x, y, z);
         tmpM.copyToArray(dustMatrices, slot * 16);
       };
@@ -220,9 +223,12 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         // Slightly squashed (cartoon); keep it resting on/above the floor.
         const r = s * 0.5;
         if (d.p.y < r * 0.85) d.p.y = r * 0.85;
-        put(live * 2, d.p.x, d.p.y, d.p.z, s, s * 0.85);
+        const hs = Math.hypot(d.v.x, d.v.z);
+        const yaw = Math.atan2(d.v.z, d.v.x) * -1;
+        const stretch = 1 + Math.min(0.45, hs * 0.35);
+        put(live * 2, d.p.x, d.p.y, d.p.z, s, s * 0.85, yaw, stretch);
         const s2 = s * d.small;
-        put(live * 2 + 1, d.p.x + d.off.x * s, Math.max(d.p.y + d.off.y * s, s2 * 0.45), d.p.z + d.off.z * s, s2, s2 * 0.88);
+        put(live * 2 + 1, d.p.x + d.off.x * s, Math.max(d.p.y + d.off.y * s, s2 * 0.45), d.p.z + d.off.z * s, s2, s2 * 0.88, yaw, 1 + (stretch - 1) * 0.6);
         live++;
       }
       dustMesh.thinInstanceCount = live * 2;
