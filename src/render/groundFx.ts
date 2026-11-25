@@ -100,7 +100,8 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     d.v.set(vx, vy, vz);
     d.age = 0;
     d.life = G.dust.life * (0.7 + rand() * 0.6);
-    d.size = size;
+    // Every puff starts larger (softer, reads as dust rather than specks).
+    d.size = size * G.dust.startScale;
     // Spread factor: the puff's area grows ~(1 + grow) times over its life.
     d.grow = 3 + rand() * 2.5;
   };
@@ -211,7 +212,10 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         tmpM.copyToArray(dustMatrices, i * 16);
         const c = G.dust.color;
         const thin = (d.size / s) * (d.size / s);
-        dustColors.set([c[0], c[1], c[2], G.dust.opacity * thin * Math.min(1, u * 12)], i * 4);
+        // Smooth start, and an eased fade to exactly 0 before the puff dies (no pop).
+        const tail = 1 - Math.min(1, Math.max(0, (u - 0.6) / 0.4));
+        const end = tail * tail * (3 - 2 * tail);
+        dustColors.set([c[0], c[1], c[2], G.dust.opacity * thin * Math.min(1, u * 10) * end], i * 4);
       }
       dustMesh.thinInstanceCount = live;
       // With 0 instances Babylon would draw the base quad itself.

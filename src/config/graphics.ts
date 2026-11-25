@@ -265,7 +265,9 @@ export const groundFx = {
     max: 96,
     life: 1.6,
     /** Peak opacity at birth; it thins as the puff diffuses (faint and soft). */
-    opacity: 0.55,
+    opacity: 0.35,
+    /** All puffs start this much larger than their spawn size. */
+    startScale: 1.6,
     /** Running speed (0..1 run blend) above which steps leave a dust trail. */
     trailRun: 0.4,
     color: [0.82, 0.77, 0.71],

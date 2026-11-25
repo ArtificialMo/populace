@@ -39,8 +39,8 @@ varying vColor : vec4<f32>;
 @fragment
 fn main(input : FragmentInputs) -> FragmentOutputs {
   let r2 = dot(fragmentInputs.vUV, fragmentInputs.vUV);
-  // Gaussian, smoothly zero at the quad edge.
-  let a = exp(-r2 * 4.5) * (1.0 - smoothstep(0.7, 1.0, r2)) * fragmentInputs.vColor.a;
+  // Wide, soft Gaussian (no visible core), smoothly zero at the quad edge.
+  let a = exp(-r2 * 3.0) * (1.0 - smoothstep(0.55, 1.0, r2)) * fragmentInputs.vColor.a;
   if (a < 0.002) { discard; }
   fragmentOutputs.color = vec4<f32>(fragmentInputs.vColor.rgb * a, a);
 }
