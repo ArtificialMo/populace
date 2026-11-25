@@ -265,12 +265,14 @@ export const groundFx = {
     max: 96,
     life: 1.6,
     /** Peak opacity at birth; it thins as the puff diffuses (faint and soft). */
-    opacity: 0.35,
+    opacity: 0.45,
+    /** Blob shadow strength under each puff (relative to its opacity). */
+    shadow: 0.55,
     /** All puffs start this much larger than their spawn size. */
     startScale: 1.6,
     /** Running speed (0..1 run blend) above which steps leave a dust trail. */
     trailRun: 0.4,
-    color: [0.82, 0.77, 0.71],
+    color: [0.9, 0.86, 0.8],
     /** Lighting on the puffs (lit as soft spheres): sun, sky fill and warm floor bounce. */
     light: { sun: [0.95, 0.85, 0.72], sky: [0.4, 0.45, 0.55], bounce: [0.22, 0.18, 0.14] },
   },

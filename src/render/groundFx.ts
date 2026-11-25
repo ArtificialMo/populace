@@ -7,7 +7,7 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
-import { createDustMaterial } from "./dustMaterial.ts";
+import { createDustMaterial, createDustShadowMaterial } from "./dustMaterial.ts";
 import { sunDirection } from "./environment.ts";
 import { groundFx as GFX, wind as WIND, type QualityTier } from "../config/graphics.ts";
 import { rng } from "../core/math.ts";
@@ -89,6 +89,15 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   dustMesh.alwaysSelectAsActiveMesh = true;
   const D = G.dust.max;
   const dustMatrices = new Float32Array(16 * D);
+  // Soft blob shadows under the puffs.
+  const shadowMesh = CreatePlane("dustShadows", { size: 1 }, scene);
+  shadowMesh.material = createDustShadowMaterial(scene);
+  shadowMesh.isPickable = false;
+  shadowMesh.alwaysSelectAsActiveMesh = true;
+  const shadowMatrices = new Float32Array(16 * D);
+  const shadowColors = new Float32Array(4 * D);
+  shadowMesh.thinInstanceSetBuffer("matrix", shadowMatrices, 16, false);
+  shadowMesh.thinInstanceSetBuffer("color", shadowColors, 4, false);
   const dustColors = new Float32Array(4 * D);
   const dust = Array.from({ length: D }, () => ({ p: new Vector3(), v: new Vector3(), age: 1e9, life: 1, size: 0.1, grow: 0.3 }));
   dustMesh.thinInstanceSetBuffer("matrix", dustMatrices, 16, false);
@@ -216,9 +225,21 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         // Smooth start, and an eased fade to exactly 0 before the puff dies (no pop).
         const tail = 1 - Math.min(1, Math.max(0, (u - 0.6) / 0.4));
         const end = tail * tail * (3 - 2 * tail);
-        dustColors.set([c[0], c[1], c[2], G.dust.opacity * thin * Math.min(1, u * 10) * end], i * 4);
+        const alpha = G.dust.opacity * thin * Math.min(1, u * 10) * end;
+        dustColors.set([c[0], c[1], c[2], alpha], i * 4);
+        // Blob shadow straight below: a bit wider, fainter the higher the puff floats.
+        Matrix.ScalingToRef(s * 1.15, s * 1.15, s * 1.15, tmpM);
+        tmpM.setTranslationFromFloats(d.p.x, 0.003, d.p.z);
+        tmpM.copyToArray(shadowMatrices, i * 16);
+        shadowColors[i * 4 + 3] = (alpha * G.dust.shadow) / (1 + d.p.y * 4);
       }
       dustMesh.thinInstanceCount = live;
+      shadowMesh.thinInstanceCount = live;
+      shadowMesh.isVisible = live > 0;
+      if (live > 0) {
+        shadowMesh.thinInstanceBufferUpdated("matrix");
+        shadowMesh.thinInstanceBufferUpdated("color");
+      }
       // With 0 instances Babylon would draw the base quad itself.
       dustMesh.isVisible = live > 0;
       if (live > 0) {

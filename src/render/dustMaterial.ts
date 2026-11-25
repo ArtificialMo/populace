@@ -91,3 +91,50 @@ export function createDustMaterial(scene: Scene, sunDir: Vector3, light: { sun: 
   mat.setColor3("bounceColor", new Color3(light.bounce[0], light.bounce[1], light.bounce[2]));
   return mat;
 }
+
+/** Flat soft blob shadow under each puff (thin instances lying on the floor): dark Gaussian. */
+const shadowVertex = /* wgsl */ `
+attribute position : vec3<f32>;
+attribute world0 : vec4<f32>;
+attribute world1 : vec4<f32>;
+attribute world2 : vec4<f32>;
+attribute world3 : vec4<f32>;
+attribute instanceColor : vec4<f32>;
+uniform viewProjection : mat4x4<f32>;
+varying vUV : vec2<f32>;
+varying vAlpha : f32;
+@vertex
+fn main(input : VertexInputs) -> FragmentInputs {
+  let center = vertexInputs.world3.xyz;
+  let size = length(vertexInputs.world0.xyz);
+  let w = center + vec3<f32>(vertexInputs.position.x, 0.0, vertexInputs.position.y) * size;
+  vertexOutputs.position = uniforms.viewProjection * vec4<f32>(w, 1.0);
+  vertexOutputs.vUV = vertexInputs.position.xy * 2.0;
+  vertexOutputs.vAlpha = vertexInputs.instanceColor.a;
+}
+`;
+const shadowFragment = /* wgsl */ `
+varying vUV : vec2<f32>;
+varying vAlpha : f32;
+@fragment
+fn main(input : FragmentInputs) -> FragmentOutputs {
+  let r2 = dot(fragmentInputs.vUV, fragmentInputs.vUV);
+  let a = exp(-r2 * 3.5) * (1.0 - smoothstep(0.6, 1.0, r2)) * fragmentInputs.vAlpha;
+  if (a < 0.002) { discard; }
+  fragmentOutputs.color = vec4<f32>(0.0, 0.0, 0.0, a);
+}
+`;
+
+export function createDustShadowMaterial(scene: Scene): ShaderMaterial {
+  const mat = new ShaderMaterial(
+    "dustShadow",
+    scene,
+    { vertexSource: shadowVertex, fragmentSource: shadowFragment },
+    { attributes: ["position"], uniforms: ["viewProjection"], shaderLanguage: ShaderLanguage.WGSL, needAlphaBlending: true },
+  );
+  mat.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
+  mat.disableDepthWrite = true;
+  mat.backFaceCulling = false;
+  mat.zOffset = -2;
+  return mat;
+}
