@@ -53,13 +53,13 @@ export interface GaitStyle {
 
 export const gait: GaitStyle = {
   stride: 1.06,
-  lift: 0.85,
+  lift: 1.1,
   bob: 0.8,
   armSwing: 0.85,
   elbowBend: 0.08,
-  pelvisYaw: 0.15,
-  pelvisRoll: 0.06,
-  lateralShift: 0.014,
+  pelvisYaw: 0.22,
+  pelvisRoll: 0.09,
+  lateralShift: 0.02,
   waddle: 0.0,
   heelToe: 1,
   swingEase: 1,
