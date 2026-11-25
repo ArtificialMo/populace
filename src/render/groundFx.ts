@@ -92,12 +92,14 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   dustMat.maxSimultaneousLights = 2;
   dustMesh.material = dustMat;
   dustMesh.isPickable = false;
+  dustMesh.isVisible = false;
   dustMesh.alwaysSelectAsActiveMesh = true;
   dustMesh.receiveShadows = true;
   const D = G.dust.max;
   const dustMatrices = new Float32Array(16 * D * 2);
   const dust = Array.from({ length: D }, () => ({ p: new Vector3(), v: new Vector3(), age: 1e9, life: 1, size: 0.1, grow: 0.3, off: new Vector3(), small: 0.6 }));
   dustMesh.thinInstanceSetBuffer("matrix", dustMatrices, 16, false);
+  dustMesh.thinInstanceCount = 0;
   let dustNext = 0;
   const puff = (x: number, z: number, vx: number, vz: number, vy: number, size: number) => {
     const d = dust[dustNext]!;
@@ -224,7 +226,9 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         live++;
       }
       dustMesh.thinInstanceCount = live * 2;
-      dustMesh.thinInstanceBufferUpdated("matrix");
+      // With 0 instances Babylon would draw the base sphere itself (a 1 m dome at the origin).
+      dustMesh.isVisible = live > 0;
+      if (live > 0) dustMesh.thinInstanceBufferUpdated("matrix");
     },
   };
 }
