@@ -25,8 +25,8 @@ export const movement = {
   /** Air control as a fraction of ground acceleration (0 = none, 1 = full). */
   airControl: 0.55,
   /** Max facing turn rate when standing still / walking / running. rad/s */
-  turnRateSlow: 7,
-  turnRateFast: 4.5,
+  turnRateSlow: 21,
+  turnRateFast: 13.5,
 } as const;
 
 export const jumping = {
@@ -149,7 +149,7 @@ export const animation = {
    * rad/s of turn rate, clamped), then swing past and settle when the turn stops.
    */
   turnLag: 0.11,
-  turnLagMax: 0.5,
+  turnLagMax: 0.7,
   /** Spring for the lag: frequency (Hz) and damping (lower = more overshoot). */
   turnLagFrequency: 1.6,
   turnLagDamping: 0.32,

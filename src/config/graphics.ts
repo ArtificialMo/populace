@@ -263,12 +263,11 @@ export const groundFx = {
   footprints: { max: 48, life: 7, opacity: 0.3, color: [0.92, 0.86, 0.78] },
   dust: {
     max: 96,
-    life: 0.85,
-    opacity: 0.9,
+    life: 0.9,
+    opacity: 0.5,
     /** Running speed (0..1 run blend) above which steps leave a dust trail. */
     trailRun: 0.4,
-    /** Solid cartoon puffs (real geometry): matte white. */
-    color: [0.95, 0.94, 0.92],
+    color: [0.95, 0.88, 0.8],
   },
 } as const;
 
