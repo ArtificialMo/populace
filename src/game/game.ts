@@ -155,11 +155,23 @@ export class Game {
             const { createMotionBlur } = await import("../render/motionBlur.ts");
             this.motionBlur = createMotionBlur(scene, this.camera.camera, opts.quality);
             // Shed gracefully: first the blur; SSR only if frames are still too slow afterwards.
+            let ssrReduced = false;
             this.resolution.onStruggling = () => {
               if (this.motionBlur) {
                 console.info("[game] frame budget exceeded at minimum resolution: disabling motion blur");
                 this.motionBlur.dispose();
                 this.motionBlur = null;
+                this.resolution.rearmStruggle();
+                return;
+              }
+              // Before giving up on reflections, make them much cheaper (quarter res, fewer steps).
+              const ssr = this.ssr as unknown as { ssrDownsample: number; maxSteps: number; step: number } | null;
+              if (ssr && !ssrReduced) {
+                ssrReduced = true;
+                console.info("[game] frame budget exceeded at minimum resolution: reducing screen-space reflections");
+                ssr.ssrDownsample = 2;
+                ssr.maxSteps = Math.min(ssr.maxSteps, 32);
+                ssr.step = Math.max(ssr.step, 6);
                 this.resolution.rearmStruggle();
                 return;
               }

@@ -87,7 +87,7 @@ export type QualityTier = "low" | "medium" | "high";
 
 export const performance = {
   /** Cap on device pixel ratio before render scale is applied. */
-  maxPixelRatio: { desktop: 2, mobile: 2 },
+  maxPixelRatio: { desktop: 2, mobile: 1.5 },
   /** Starting render scale (fraction of capped DPR) per device class. */
   initialRenderScale: { desktop: 1, mobile: 0.8 },
   minRenderScale: 0.5,
@@ -98,7 +98,8 @@ export const performance = {
   /** Seconds of sustained headroom before upscaling. */
   upgradeAfter: 3,
   /** MSAA sample count (WebGPU supports 1 or 4). */
-  msaaSamples: { desktop: 4, mobile: 4 },
+  /** Mobile: off (high-DPI screens are already smooth; MSAA on top of SSR's buffers is costly). */
+  msaaSamples: { desktop: 4, mobile: 1 },
 } as const;
 
 /**
@@ -155,7 +156,7 @@ export const reflections = {
   enabled: { low: false, medium: true, high: true },
   /** 0 = full resolution, 1 = half, 2 = quarter. */
   downsample: { low: 1, medium: 1, high: 0 },
-  maxSteps: { low: 40, medium: 120, high: 320 },
+  maxSteps: { low: 40, medium: 48, high: 320 },
   /**
    * Roughness-based blur (0 disables blur and its extra passes). Kept off: its combiner
    * smears across the floor/sky depth edge and draws a visible line on the horizon.
@@ -167,7 +168,7 @@ export const reflections = {
   /** World-space ray length. m */
   maxDistance: 24,
   /** Ray-march step in screen pixels per tier (larger = faster, coarser). */
-  step: { low: 4, medium: 3, high: 2 },
+  step: { low: 4, medium: 4, high: 2 },
   thickness: 0.1,
   reflectionSpecularFalloffExponent: 1.4,
   /** Only surfaces at least this reflective get SSR: the lacquered floor (~9%), not the robot shell (4%). */
@@ -240,7 +241,8 @@ export const robotShading = {
  * Runs where SSR already renders the prepass (medium/high); strength eases to 0 while the camera rests.
  */
 export const motionBlur = {
-  enabled: { low: false, medium: true, high: true },
+  /** Off on phones (medium): costly there, and at phone frame rates it smears badly. */
+  enabled: { low: false, medium: false, high: true },
   /** Shutter: 1 = blur across a full frame of motion; lower = shorter streaks. */
   strength: 1.0,
   samples: { low: 6, medium: 8, high: 12 },
