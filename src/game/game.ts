@@ -175,6 +175,8 @@ export class Game {
                 this.resolution.rearmStruggle();
                 return;
               }
+              // Phones keep their (already reduced) reflections: they're part of the look.
+              if (opts.mobile) return;
               console.info("[game] frame budget exceeded at minimum resolution: disabling screen-space reflections");
               this.ssr?.dispose();
               this.ssr = null;

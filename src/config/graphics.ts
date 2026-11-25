@@ -155,13 +155,14 @@ export const floor = {
 export const reflections = {
   enabled: { low: false, medium: true, high: true },
   /** 0 = full resolution, 1 = half, 2 = quarter. */
-  downsample: { low: 1, medium: 1, high: 0 },
+  /** Phones (medium) trace at quarter resolution and blur the result to hide pixelation. */
+  downsample: { low: 1, medium: 2, high: 0 },
   maxSteps: { low: 40, medium: 48, high: 320 },
   /**
    * Roughness-based blur (0 disables blur and its extra passes). Kept off: its combiner
    * smears across the floor/sky depth edge and draws a visible line on the horizon.
    */
-  blurDispersionStrength: { low: 0, medium: 0, high: 0 },
+  blurDispersionStrength: { low: 0, medium: 0.05, high: 0 },
   strength: 4.5,
   /** Fresnel boost at grazing angles. Off: it washed the dark floor out to sky colour. */
   useFresnel: false,

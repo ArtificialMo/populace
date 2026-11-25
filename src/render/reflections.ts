@@ -41,7 +41,8 @@ export function createReflections(
   ssr.reflectivityThreshold = R.reflectivityThreshold;
   ssr.blurDispersionStrength = R.blurDispersionStrength[quality];
   ssr.blurDownsample = 1;
-  ssr.enableSmoothReflections = quality === "high";
+  // Smooth reflections (jittered rays, blended) also hide the low-res stair-stepping on phones.
+  ssr.enableSmoothReflections = quality !== "low";
   ssr.useFresnel = R.useFresnel;
   ssr.attenuateScreenBorders = true;
   ssr.attenuateIntersectionDistance = true;
