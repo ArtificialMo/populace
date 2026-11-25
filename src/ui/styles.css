@@ -170,7 +170,13 @@ html, body {
 .tt__likes { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .tt__handle { color: var(--ink); font-weight: 600; text-decoration: none; }
 .tt__handle:hover { text-decoration: underline; }
-.tt__credits { margin: 6px 0 0; font-size: 13px; }
+.tt__credits { margin: 10px 0 0; border-top: 1px solid var(--line); font-size: 13px; }
+.tt__credits-toggle { min-height: 36px; padding: 8px 0; font-weight: 700; cursor: pointer; }
+.tt__credits-toggle::marker { color: var(--accent); }
+.tt__credit-list { list-style: none; display: grid; gap: 8px; margin: 0 0 8px; padding: 0; }
+.tt__credit-reason { display: block; color: var(--ink-soft); }
+.tt__credit-empty { margin: 0 0 6px; color: var(--ink-soft); }
+.tt__credits > .tt__tweet { display: inline-block; margin-bottom: 3px; text-decoration: underline; text-underline-offset: 2px; }
 .tt__stats { margin: 8px 0 0; font-size: 12px; color: var(--ink-soft); display: flex; justify-content: space-between; gap: 8px; }
 .tt__tweet { color: var(--ink); font-weight: 600; text-decoration: none; }
 .tt__loading { padding: 20px 0 20px 58px; color: var(--ink-soft); font-size: 14px; }

@@ -5,6 +5,7 @@
  *    for the game's own account.
  */
 import { createHmac, randomBytes } from "node:crypto";
+import { readFileSync, statSync } from "node:fs";
 import { requireEnv } from "./env.ts";
 
 const API = "https://api.x.com/2";
@@ -75,10 +76,11 @@ export async function fetchReplies(conversationId: string, max = 3000): Promise<
   return out;
 }
 
-/** Post a tweet (optionally as a reply). Returns the new tweet id. */
-export async function postTweet(text: string, replyTo?: string): Promise<string> {
+/** Post a tweet (optionally as a reply and/or with one video). Returns the new tweet id. */
+export async function postTweet(text: string, replyTo?: string, videoPath?: string): Promise<string> {
   const body: Record<string, unknown> = { text };
   if (replyTo) body.reply = { in_reply_to_tweet_id: replyTo };
+  if (videoPath) body.media = { media_ids: [await uploadVideo(videoPath)] };
   const url = `${API}/tweets`;
   const res = await fetchWithRetry(url, {
     method: "POST",
@@ -88,6 +90,68 @@ export async function postTweet(text: string, replyTo?: string): Promise<string>
   const json = (await res.json()) as { data?: { id: string } };
   if (!json.data?.id) throw new Error(`X post failed: ${JSON.stringify(json).slice(0, 300)}`);
   return json.data.id;
+}
+
+/** Delete a post owned by the authenticated account. Used to clean up temporary X smoke tests. */
+export async function deleteTweet(id: string): Promise<void> {
+  const url = `${API}/tweets/${encodeURIComponent(id)}`;
+  const res = await fetchWithRetry(url, {
+    method: "DELETE",
+    headers: { authorization: oauth1Header("DELETE", url) },
+  });
+  const json = (await res.json()) as { data?: { deleted?: boolean } };
+  if (json.data?.deleted !== true) throw new Error(`X did not confirm deletion of post ${id}`);
+}
+
+/** Upload a video with X's chunked media API and wait for processing. */
+export async function uploadVideo(path: string): Promise<string> {
+  const bytes = statSync(path).size;
+  if (!bytes) throw new Error("Cannot upload an empty video");
+  const initUrl = `${API}/media/upload/initialize`;
+  const init = await fetchWithRetry(initUrl, {
+    method: "POST",
+    headers: { authorization: oauth1Header("POST", initUrl), "content-type": "application/json" },
+    body: JSON.stringify({ media_type: "video/mp4", total_bytes: bytes, media_category: "tweet_video" }),
+  });
+  const initialized = (await init.json()) as { data?: { id?: string; media_id_string?: string } };
+  const mediaId = initialized.data?.media_id_string ?? initialized.data?.id;
+  if (!mediaId) throw new Error("X did not return a media id for the video upload");
+
+  const chunkSize = 4 * 1024 * 1024;
+  const video = readFileSync(path);
+  let segmentIndex = 0;
+  for (let offset = 0; offset < bytes; offset += chunkSize) {
+    const chunk = video.subarray(offset, Math.min(offset + chunkSize, bytes));
+    const form = new FormData();
+    form.set("segment_index", String(segmentIndex));
+    form.set("media", new Blob([Uint8Array.from(chunk).buffer], { type: "video/mp4" }), "gameplay.mp4");
+    const appendUrl = `${API}/media/upload/${encodeURIComponent(mediaId)}/append`;
+    await fetchWithRetry(appendUrl, {
+      method: "POST",
+      headers: { authorization: oauth1Header("POST", appendUrl) },
+      body: form,
+    });
+    segmentIndex++;
+  }
+
+  const finalizeUrl = `${API}/media/upload/${encodeURIComponent(mediaId)}/finalize`;
+  const finalized = await fetchWithRetry(finalizeUrl, {
+    method: "POST",
+    headers: { authorization: oauth1Header("POST", finalizeUrl) },
+  });
+  const finalBody = (await finalized.json()) as { data?: { processing_info?: { state?: string; check_after_secs?: number; error?: { message?: string } } } };
+  let info = finalBody.data?.processing_info;
+  const deadline = Date.now() + 5 * 60_000;
+  while (info && info.state !== "succeeded") {
+    if (info.state === "failed") throw new Error(`X video processing failed: ${info.error?.message ?? "unknown processing error"}`);
+    if (Date.now() >= deadline) throw new Error("Timed out waiting for X to process the gameplay video");
+    const checkAfterSeconds = info.check_after_secs ?? 1;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(1, checkAfterSeconds) * 1000));
+    const statusUrl = `${API}/media/upload?command=STATUS&media_id=${encodeURIComponent(mediaId)}`;
+    const status = await fetchWithRetry(statusUrl, { headers: { authorization: oauth1Header("GET", statusUrl) } });
+    info = ((await status.json()) as typeof finalBody).data?.processing_info;
+  }
+  return mediaId;
 }
 
 async function fetchWithRetry(url: string, init: RequestInit, attempts = 4): Promise<Response> {

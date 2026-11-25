@@ -19,11 +19,12 @@ describe("tweet composition", () => {
       changes: Array.from({ length: 9 }, (_, i) => `Change number ${i} with a fairly long description of what happened in the world`),
       credits: Array.from({ length: 40 }, (_, i) => ({ handle: `player_${i}`, reason: "idea" })),
     };
-    const thread = composeThread(r, { siteUrl: "https://populace.pages.dev", votingHours: 48 });
+    const thread = composeThread(r, { votingHours: 12 });
     expect(thread.length).toBeGreaterThan(3);
     for (const t of thread) expect(tweetLength(t)).toBeLessThanOrEqual(TWEET_LIMIT);
     expect(thread[0]).toContain("Post #012: Double Trouble");
     expect(thread.join(" ")).toContain("@player_39");
-    expect(thread.at(-1)).toContain("/history/");
+    expect(thread[1]).toContain("contributor link in bio");
+    expect(thread.at(-1)).toContain("past versions");
   });
 });

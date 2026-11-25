@@ -1,13 +1,13 @@
 {
   "$comment": "Autonomous release cycle settings. Changes to this file are human-only (protected path).",
-  "votingPeriodHours": 48,
-  "minHoursBetweenReleases": 24,
+  "votingPeriodHours": 12,
+  "minHoursBetweenReleases": 12,
   "maxFeaturesPerRelease": 3,
   "maxFixesPerRelease": 5,
   "minLikesForFeature": 2,
   "dryRun": true,
   "x": {
-    "account": "playpopulace",
+    "account": "poupulace",
     "maxRepliesToFetch": 3000,
     "minAccountAgeDays": 7
   },

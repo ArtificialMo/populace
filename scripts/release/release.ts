@@ -1,7 +1,7 @@
 /**
  * Publish the current draft release end to end.
  *
- *   node scripts/release/release.ts [--dry-run] [--skip-tweet] [--browser-verify]
+ *   node scripts/release/release.ts [--dry-run] [--skip-tweet] [--browser-verify] [--video release.mp4]
  *
  * Order (each step must succeed before the next):
  *   1. preflight   draft is next in sequence and valid; working tree clean
@@ -33,6 +33,7 @@ const { values } = parseArgs({
     "skip-tweet": { type: "boolean", default: false },
     "browser-verify": { type: "boolean", default: false },
     "allow-dirty": { type: "boolean", default: false },
+    video: { type: "string" },
     /** Use an existing dist/ built by an unprivileged CI job (never build untrusted code with secrets). */
     prebuilt: { type: "boolean", default: false },
   },
@@ -57,6 +58,8 @@ const dirty = execSync("git status --porcelain", { cwd: ROOT, encoding: "utf8" }
 if (dirty && !values["allow-dirty"] && !dry) throw new Error(`working tree not clean:\n${dirty}`);
 const commit = execSync("git rev-parse HEAD", { cwd: ROOT, encoding: "utf8" }).trim();
 const N = pad(draft.version);
+if (!dry && !values["skip-tweet"] && !values.video) throw new Error("a gameplay video is required for a live release (--video <mp4-path>)");
+if (!dry && !values["skip-tweet"] && !existsSync(values.video!)) throw new Error(`gameplay video not found: ${values.video}`);
 console.log(`releasing #${N} "${draft.title}" from ${commit.slice(0, 7)}`);
 
 // 2. stamp
@@ -113,12 +116,12 @@ try {
 
   // 8. announce
   step(8, "announce on X");
-  const thread = composeThread(release, { siteUrl: brand.siteUrl, votingHours: cfg.votingPeriodHours });
+  const thread = composeThread(release, { votingHours: cfg.votingPeriodHours });
   thread.forEach((t, i) => console.log(`--- tweet ${i + 1}/${thread.length}\n${t}`));
   if (!dry && !values["skip-tweet"]) {
     let replyTo: string | undefined;
-    for (const t of thread) {
-      const id = await postTweet(t, replyTo);
+    for (const [i, t] of thread.entries()) {
+      const id = await postTweet(t, replyTo, i === 0 ? values.video : undefined);
       if (!replyTo) {
         release.tweet = { id, url: `https://x.com/${brand.xHandle}/status/${id}` };
         writeRelease(release); // persist immediately: the cycle collects replies to this post

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="500" viewBox="0 0 1500 500">
+  <rect width="1500" height="500" fill="#ff5a24"/>
+  <g fill="#fffaf4" font-family="Arial, sans-serif" font-size="48" font-weight="700" text-anchor="middle">
+    <text x="750" y="220">Imagined by humans.</text>
+    <text x="750" y="290">Built by machines.</text>
+  </g>
+</svg>

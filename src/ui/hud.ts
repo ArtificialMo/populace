@@ -252,7 +252,7 @@ function buildPanel() {
   const sheet = h("div", "tt__sheet");
   const head = h("header", "tt__head");
   const ht = h("div");
-  ht.append(h("p", "tt__eyebrow", "Time travel"), h("h2", "tt__title", "Every version, forever playable"));
+  ht.append(h("p", "tt__eyebrow", "Time travel"), h("h2", "tt__title", "Every version, playable"));
   const close = h("button", "tt__close", "×");
   close.type = "button";
   close.setAttribute("aria-label", "Close");
@@ -260,7 +260,7 @@ function buildPanel() {
   const intro = h(
     "p",
     "tt__intro",
-    `${brand.name} is designed by the internet and built by AI. People suggest features in replies, likes are votes, and every release becomes a permanent playable snapshot.`,
+    `People suggest features in replies, likes are votes, and every release becomes a permanent playable snapshot.`,
   );
   const list = h("ol", "tt__list");
   const foot = h("footer", "tt__foot", brand.motto);
@@ -358,10 +358,12 @@ function renderVersion(v: ManifestVersion, latest: number): HTMLLIElement {
     for (const win of v.winners) {
       const row = h("p", "tt__winner");
       const handle = safeHandle(win.author);
+      const postId = /^\d{1,20}$/.test(win.postId) ? win.postId : null;
       row.append(h("span", "tt__likes", `♥ ${win.likes.toLocaleString()}`), document.createTextNode(` ${win.summary} `));
-      if (handle) {
-        const a = h("a", "tt__handle", `@${handle}`);
-        a.href = `https://x.com/${handle}`;
+      if (postId || handle) {
+        const a = h("a", "tt__handle", postId ? `${handle ? `@${handle}` : "Original reply"} ↗` : `@${handle}`);
+        a.href = postId ? `https://x.com/${handle ?? "i"}/status/${postId}` : `https://x.com/${handle}`;
+        if (postId && handle) a.setAttribute("aria-label", `Original reply by @${handle}`);
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         row.append(a);
@@ -369,22 +371,6 @@ function renderVersion(v: ManifestVersion, latest: number): HTMLLIElement {
       w.append(row);
     }
     li.append(w);
-  }
-  if (v.credits.length) {
-    const c = h("p", "tt__credits");
-    c.append(h("span", "tt__label", "Credits "));
-    v.credits.forEach((cr, i) => {
-      const handle = safeHandle(cr.handle);
-      if (!handle) return;
-      const a = h("a", "tt__handle", `@${handle}`);
-      a.href = `https://x.com/${handle}`;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.title = cr.reason;
-      if (i) c.append(document.createTextNode(" "));
-      c.append(a);
-    });
-    li.append(c);
   }
   const tweet = safeHttpsUrl(v.tweetUrl);
   const foot = h("p", "tt__stats");
@@ -396,6 +382,36 @@ function renderVersion(v: ManifestVersion, latest: number): HTMLLIElement {
     a.rel = "noopener noreferrer";
     foot.append(a);
   }
-  li.append(foot);
+  if (foot.childNodes.length) li.append(foot);
+  li.append(renderCredits(v));
   return li;
+}
+
+function renderCredits(v: ManifestVersion): HTMLDetailsElement {
+  const details = h("details", "tt__credits");
+  details.append(h("summary", "tt__credits-toggle", "Credits"));
+
+  const list = h("ul", "tt__credit-list");
+  for (const credit of v.credits ?? []) {
+    const handle = safeHandle(credit.handle);
+    if (!handle) continue;
+    const item = h("li");
+    const profile = h("a", "tt__handle", `@${handle}`);
+    profile.href = `https://x.com/${handle}`;
+    profile.target = "_blank";
+    profile.rel = "noopener noreferrer";
+    item.append(profile);
+    if (credit.reason) item.append(h("span", "tt__credit-reason", credit.reason));
+    list.append(item);
+  }
+  details.append(list.childElementCount ? list : h("p", "tt__credit-empty", "No release credits yet."));
+
+  if (Number.isSafeInteger(v.version) && v.version > 0) {
+    const volunteers = h("a", "tt__tweet", "Volunteer test credits ↗");
+    volunteers.href = `https://joinpopulace.pages.dev/credits?post=${v.version}`;
+    volunteers.target = "_blank";
+    volunteers.rel = "noopener noreferrer";
+    details.append(volunteers);
+  }
+  return details;
 }

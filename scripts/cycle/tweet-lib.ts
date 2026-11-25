@@ -26,35 +26,34 @@ export function tweetLength(text: string): number {
 const num = (n: number) => `#${String(n).padStart(3, "0")}`;
 
 export interface ComposeOptions {
-  siteUrl: string;
   votingHours: number;
 }
 
 /**
  * Thread layout:
- *  1. Headline + summary + play link + call to action
- *  2+. What changed / fixes
+ *  1. Headline + summary (with gameplay video attached by the release runner)
+ *  2. Bio links, compute contribution, community call to action
+ *  3+. What changed / fixes
  *  n. Credits (split across tweets if needed)
  */
 export function composeThread(r: Release, o: ComposeOptions): string[] {
-  const site = o.siteUrl.replace(/\/$/, "");
   const head = [
     `Post ${num(r.version)}: ${r.title}`,
     "",
     r.summary,
     "",
-    `Play: ${site}/`,
-    "",
-    `Reply with features and bugs. Likes are votes. Next version in ~${Math.round(o.votingHours)}h.`,
+    "Gameplay clip ↓",
   ].join("\n");
-  const tweets: string[] = [fit(head)];
+  const tweets: string[] = [fit(head), fit(
+    `Try the latest build from the bio. Help it grow with spare compute: contributor link in bio. Comment ideas or bugs; the bot uses them to shape updates. Likes vote. New build in ~${Math.round(o.votingHours)}h.`,
+  )];
 
   const lines = [...r.changes.map((c) => `• ${c}`), ...r.fixes.map((f) => `• Fixed: ${f}`)];
   pack(tweets, "What changed:", lines);
 
   const handles = [...new Set(r.credits.map((c) => c.handle))].map((h) => `@${h}`);
   if (handles.length) pack(tweets, "Built from your ideas. Thank you", handles, " ");
-  tweets.push(fit(`Every version stays playable. Travel back in time: ${site}/history/`));
+  tweets.push(fit("Every version stays playable. Find past versions from the game link in our bio."));
   return tweets;
 }
 

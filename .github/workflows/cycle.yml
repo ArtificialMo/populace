@@ -135,9 +135,14 @@ jobs:
       - run: npx playwright install --with-deps chromium && npm run e2e
       - run: npm run bench -- --width 640 --height 360
       - run: node scripts/release/og-image.ts
+      - name: Install FFmpeg for gameplay capture
+        run: if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install --yes ffmpeg; fi
+      - run: node scripts/release/gameplay-video.ts --out release-media/gameplay.mp4
       - run: git push origin "cycle/$(printf %03d ${{ needs.gate.outputs.next }})"
       - uses: actions/upload-artifact@v4
         with: { name: dist, path: dist/ }
+      - uses: actions/upload-artifact@v4
+        with: { name: gameplay-video, path: release-media/gameplay.mp4 }
 
   release:
     needs: [gate, validate]
@@ -167,7 +172,9 @@ jobs:
           git merge --ff-only "origin/cycle/$N"
       - uses: actions/download-artifact@v4
         with: { name: dist, path: dist/ }
-      - run: node scripts/release/release.ts --prebuilt --browser-verify --allow-dirty
+      - uses: actions/download-artifact@v4
+        with: { name: gameplay-video, path: release-media/ }
+      - run: node scripts/release/release.ts --prebuilt --browser-verify --allow-dirty --video release-media/gameplay.mp4
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

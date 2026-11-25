@@ -1,6 +1,6 @@
 # AGENTS.md — Populace
 
-Populace is a 3D browser game designed by the internet and built by AI agents.
+Populace is a 3D browser game. Imagined by humans. Built by machines.
 People reply to the release post on X with features, balance requests and bug
 reports; likes are votes; an AI agent implements the winners, tests, archives,
 deploys and announces the next numbered release. Every release stays playable

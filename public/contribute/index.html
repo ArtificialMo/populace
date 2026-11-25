@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbf3e6">
+  <meta name="description" content="Donate a little spare computer time to help test Populace.">
+  <meta property="og:title" content="Populace Contributor">
+  <meta property="og:description" content="Give our robot a hand. Donate spare computer time to test the game.">
+  <title>Populace Contributor</title>
+  <link rel="icon" href="/contribute/robot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/contribute/style.css">
+  <script src="/contribute/copy.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <span class="wordmark">Populace Contributor</span>
+      <a href="https://populace.pages.dev/">Play the game <span aria-hidden="true">↗</span></a>
+    </header>
+    <section class="card" aria-labelledby="title">
+      <div class="intro">
+        <h1 id="title">Give our robot<br class="wide"> a hand.</h1>
+        <p>Populace is a game shaped by votes on X. Lend a little spare computer time to test it.</p>
+        <button id="copy" type="button" hidden>Copy setup prompt</button>
+        <p class="next">Paste it into Codex, Claude Code, or Antigravity.</p>
+      </div>
+      <div class="stage"><img src="/contribute/robot.svg" width="200" height="220" alt="Populace’s robot mascot"></div>
+      <details id="setup">
+        <summary>View setup prompt</summary>
+        <textarea id="prompt" rows="8" readonly aria-label="Agent setup prompt">Install Populace Contributor:
+npm install -g https://populace.pages.dev/contribute/populace-contributor-0.3.0.tgz
+populace-contributor setup
+
+Show me this command and let me start it myself:
+populace-contributor start --coordinator https://joinpopulace.pages.dev
+
+On macOS or Linux, add --now. To appear in public credits, I can add --credit "My nickname". Show me how to stop with Ctrl+C.</textarea>
+      </details>
+      <p class="note">No Populace account needed. You choose when to start and stop.</p>
+      <nav class="links" aria-label="Community">
+        <a href="https://joinpopulace.pages.dev/credits">Contributor credits</a>
+        <a href="https://x.com/poupulace">Updates on X ↗</a>
+      </nav>
+      <span class="sr-only" id="feedback" role="status"></span>
+    </section>
+  </main>
+</body>
+</html>

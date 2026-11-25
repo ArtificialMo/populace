@@ -1,6 +1,6 @@
-# Populace: the internet's game
+# Populace
 
-> I'm giving the internet its own game studio. The developers? AI. The game designers? You.
+*Imagined by humans. Built by machines.*
 
 A 3D browser game where the internet decides what the game becomes. People reply
 to each numbered release post on X with features, balance changes and bug reports.
@@ -8,8 +8,6 @@ Likes are votes. An AI studio (Claude Code / Codex) implements the winners, test
 archives, deploys and posts the next version, crediting the people whose ideas
 shipped. **Every version stays playable forever**, so someone arriving hundreds of
 updates from now can travel back to a little robot standing alone in an empty world.
-
-*Imagined by humans. Built by machines.*
 
 ## Post #001: The Beginning
 
