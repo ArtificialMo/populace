@@ -77,11 +77,18 @@ export function mountHud(): Hud {
   pill.append(pauseBtn, muteBtn, h("span", "divider"), mark);
   bar.append(pill);
   const side = h("div", "hud__side");
-  const compute = h("a", "hud__compute", "Lend us a little spare compute 😄");
-  compute.href = brand.computeUrl;
+  const actions = h("div", "hud__actions");
+  const how = h("button", "hud__action", "How it works?");
+  how.type = "button";
+  how.setAttribute("aria-haspopup", "dialog");
+  mark.setAttribute("aria-haspopup", "dialog");
+  const compute = h("button", "hud__action", "Contribute compute 😄");
+  compute.type = "button";
+  compute.setAttribute("aria-haspopup", "dialog");
+  actions.append(how, compute);
   const perf = h("div", "perf");
   perf.setAttribute("aria-hidden", "true");
-  side.append(compute, perf);
+  side.append(actions, perf);
   bar.append(side);
   root.append(bar);
 
@@ -123,7 +130,9 @@ export function mountHud(): Hud {
   document.body.append(root);
 
   const panel = buildPanel();
-  mark.addEventListener("click", () => panel.open());
+  mark.addEventListener("click", () => panel.open("history"));
+  how.addEventListener("click", () => panel.open("how"));
+  compute.addEventListener("click", () => panel.open("compute"));
   let gameRef: Game | null = null;
   let paused = false;
   let lastPauseChange = 0;
@@ -250,11 +259,14 @@ function buildPanel() {
   overlay.hidden = true;
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
-  overlay.setAttribute("aria-label", "Time travel: version history");
+  overlay.setAttribute("aria-labelledby", "sheet-title");
   const sheet = h("div", "tt__sheet");
   const head = h("header", "tt__head");
   const ht = h("div");
-  ht.append(h("p", "tt__eyebrow", "Time travel"), h("h2", "tt__title", "Every version, playable"));
+  const eyebrow = h("p", "tt__eyebrow", "Time travel");
+  const title = h("h2", "tt__title", "Every version, playable");
+  title.id = "sheet-title";
+  ht.append(eyebrow, title);
   const close = h("button", "tt__close", "×");
   close.type = "button";
   close.setAttribute("aria-label", "Close");
@@ -265,12 +277,47 @@ function buildPanel() {
     `People suggest features in replies, likes are votes, and every release becomes a permanent playable snapshot.`,
   );
   const list = h("ol", "tt__list");
+  const history = h("div");
+  history.append(intro, list);
+  const how = h("div", "tt__about");
+  const x = h("a", "tt__handle", `@${brand.xHandle}`);
+  x.href = `https://x.com/${brand.xHandle}`;
+  x.target = "_blank";
+  x.rel = "noopener noreferrer";
+  const voting = h("p");
+  voting.append("Reply to the latest release post on X with an idea. Likes count as votes during the 12-hour window. Find the post at ", x, ".");
+  const seeCompute = h("button", "hud__action", "Contribute compute 😄");
+  seeCompute.type = "button";
+  seeCompute.addEventListener("click", () => api.open("compute"));
+  how.append(
+    h("h3", "tt__name", "Suggest and vote"),
+    voting,
+    h("h3", "tt__name", "Play the updates"),
+    h("p", "", "AI agents build features from the winning ideas. You can replay any published version from History."),
+    h("h3", "tt__name", "Help test the game"),
+    h("p", "", "You can volunteer computer time to check that the game loads and the robot can jump."),
+    seeCompute,
+  );
+  const compute = h("div", "tt__about");
+  const setup = h("a", "tt__handle", "Open setup instructions");
+  setup.href = brand.computeUrl;
+  compute.append(
+    h("h3", "tt__name", "Time and resources"),
+    h("p", "", "A session lasts up to 30 minutes by default and runs one browser check at a time. Choose a shorter session or try one check."),
+    h("h3", "tt__name", "AI model and credits"),
+    h("p", "", "Game checks use your computer and internet connection. They use no AI model or subscription credits."),
+    h("h3", "tt__name", "Start and stop"),
+    h("p", "", "You start each session. Press Ctrl+C in its terminal to stop at any time."),
+    setup,
+  );
   const foot = h("footer", "tt__foot", brand.motto);
-  sheet.append(head, intro, list, foot);
+  sheet.append(head, history, how, compute, foot);
   overlay.append(sheet);
   document.body.append(overlay);
 
   let loaded = false;
+  let view: "history" | "how" | "compute" = "history";
+  let returnFocus: HTMLElement | null = null;
   // Logical open state (the is-open class is added a frame later, for the slide-in transition).
   let opened = false;
   const api = {
@@ -278,12 +325,23 @@ function buildPanel() {
     get isOpen() {
       return opened;
     },
-    open() {
+    open(next: typeof view) {
+      if (!opened) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      view = next;
+      const showHistory = view === "history";
+      eyebrow.hidden = !showHistory;
+      title.textContent = { history: "Every version, playable", how: "How it works?", compute: "Contribute compute" }[view];
+      history.hidden = !showHistory;
+      how.hidden = view !== "how";
+      compute.hidden = view !== "compute";
+      sheet.scrollTop = 0;
       opened = true;
       overlay.hidden = false;
-      requestAnimationFrame(() => overlay.classList.add("is-open"));
+      requestAnimationFrame(() => {
+        if (opened) overlay.classList.add("is-open");
+      });
       api.onToggle(true);
-      if (!loaded) {
+      if (showHistory && !loaded) {
         loaded = true;
         void load(list);
       }
@@ -294,18 +352,33 @@ function buildPanel() {
       opened = false;
       overlay.classList.remove("is-open");
       api.onToggle(false);
+      returnFocus?.focus();
       setTimeout(() => {
         if (!opened) overlay.hidden = true;
       }, 250);
     },
     toggle() {
-      if (!opened) api.open();
+      if (!opened || view !== "history") api.open("history");
       else api.close();
     },
   };
   close.addEventListener("click", () => api.close());
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) api.close();
+  });
+  overlay.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const focusable = Array.from(sheet.querySelectorAll<HTMLElement>("button, a[href]:not([aria-current]), summary"))
+      .filter((element) => element.getClientRects().length > 0);
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last?.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first?.focus();
+    }
   });
   return api;
 }

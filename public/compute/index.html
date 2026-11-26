@@ -23,10 +23,29 @@
       <div class="intro">
         <h1 id="title">Give our robot<br class="wide"> a hand.</h1>
         <p>Populace is a game shaped by votes on X. Lend a little spare computer time to test it.</p>
+      </div>
+      <div class="stage"><img src="/compute/robot.svg" width="200" height="220" alt="Populace’s robot mascot"></div>
+      <section class="session" aria-labelledby="session-title">
+        <h2 id="session-title">What you’re donating</h2>
+        <dl>
+          <div>
+            <dt>Up to 30 minutes by default</dt>
+            <dd>One Chromium game check at a time, as jobs become available. CPU and GPU usage varies by device. Try <code>--minutes 10</code> or one check with <code>--now --once</code>.</dd>
+          </div>
+          <div>
+            <dt>No AI model or credits</dt>
+            <dd>Game checks use your computer and internet connection. If you ask Codex, Claude Code, or Antigravity for setup help, that chat uses your usual allowance.</dd>
+          </div>
+          <div>
+            <dt>You start and stop it</dt>
+            <dd>Press <kbd>Ctrl+C</kbd> in the terminal to stop any time. Windows waits until you’re idle and plugged in by default. On macOS or Linux, start a timed session with <code>--now</code>.</dd>
+          </div>
+        </dl>
+      </section>
+      <div class="setup-actions">
         <button id="copy" type="button" hidden>Copy setup prompt</button>
         <p class="next">Paste it into Codex, Claude Code, or Antigravity.</p>
       </div>
-      <div class="stage"><img src="/compute/robot.svg" width="200" height="220" alt="Populace’s robot mascot"></div>
       <details id="setup">
         <summary>View setup prompt</summary>
         <textarea id="prompt" rows="8" readonly aria-label="Agent setup prompt">Install Populace Contributor:
@@ -36,9 +55,9 @@ populace-contributor setup
 Show me how to start:
 populace-contributor start
 
-On macOS or Linux, add --now. To appear in public credits, I can add --credit "My nickname". Show me how to stop with Ctrl+C.</textarea>
+On macOS or Linux, add --now. Show me how to run for 10 minutes or try one check, how to add an optional public nickname, and how to stop with Ctrl+C.</textarea>
       </details>
-      <p class="note">No Populace account needed. You choose when to start and stop.</p>
+      <p class="note">No Populace account needed. Public credit is optional.</p>
       <nav class="links" aria-label="Community">
         <a href="/compute/credits/">Contributor credits</a>
         <a href="https://x.com/populace_fun">Updates on X ↗</a>

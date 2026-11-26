@@ -47,6 +47,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
   background: radial-gradient(circle, #ffeacb, #f8d5af 85%);
 }
 .stage img { width: 69%; height: auto; }
+.session, .setup-actions { grid-column: 1 / -1; }
+.session { margin: 1.5rem 0; border-block: 1px solid #ecd6bd; padding: 1.15rem 0; }
+.session h2 { margin: 0 0 .65rem; font-size: 1.15rem; letter-spacing: -.02em; }
+.session dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: .85rem 1.3rem; margin: 0; }
+.session dt { font-weight: 750; }
+.session dd { margin: .25rem 0 0; color: #614b40; font-size: .9rem; }
+.session :is(code, kbd) { white-space: nowrap; }
 details, .note { grid-column: 1 / -1; }
 details { margin-top: 1.4rem; }
 summary { width: fit-content; color: #75472f; font-size: .85rem; cursor: pointer; }
@@ -65,4 +72,5 @@ textarea { width: 100%; resize: vertical; margin-top: .7rem; padding: .8rem; bor
   .card { grid-template-columns: 1fr; gap: 0; }
   .stage { order: -1; width: min(55%, 9rem); margin-bottom: 1.25rem; border-radius: 1.25rem; }
   .wide { display: none; }
+  .session dl { grid-template-columns: 1fr; }
 }
