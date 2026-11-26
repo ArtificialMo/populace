@@ -10,7 +10,7 @@
   <title>Populace Contributor</title>
   <link rel="canonical" href="https://populace.fun/compute/">
   <link rel="icon" href="/compute/robot.svg?v=3" type="image/svg+xml">
-  <link rel="stylesheet" href="/compute/style.css?v=5">
+  <link rel="stylesheet" href="/compute/style.css?v=6">
   <script src="/compute/copy.js" defer></script>
 </head>
 <body>
@@ -33,7 +33,7 @@
           <details id="setup">
             <summary>View setup prompt</summary>
             <textarea id="prompt" rows="10" readonly aria-label="Agent setup prompt">Install or update Populace Contributor for browser checks:
-npm install -g https://populace.fun/compute/populace-contributor-0.6.0.tgz
+npm install -g https://populace.fun/compute/populace-contributor-0.6.1.tgz
 populace-contributor setup
 
 Show me how to start it myself from my terminal:
@@ -58,7 +58,7 @@ On macOS or Linux, add --now and explain that it can run while I’m using my co
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">ϟ</span> Zero AI credits</dt>
-            <dd>Standby and browser checks use zero AI credits. The terminal shows when a check starts and how it went.</dd>
+            <dd>Waiting and checking use zero AI credits. The terminal says what it checked, how it went, and how many credits it used: zero.</dd>
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
@@ -69,7 +69,19 @@ On macOS or Linux, add --now and explain that it can run while I’m using my co
       <div class="contribute-footer">
         <p class="note">The queue gets the test result and load time. It uses your IP to limit requests. Public credit is optional.</p>
         <p class="note">On macOS or Linux, <code>--now</code> lets checks run while you’re active. Any chat you use to help with setup uses your usual allowance.</p>
-        <p class="note"><strong>Coding jobs are in development.</strong> Planned defaults are the latest Claude Opus, GPT Sol, or Gemini Neon at medium effort. Before you enable jobs that use your allowance, we’ll show which account they use. After each job, a terminal summary will show the task, model, what changed, and usage when the provider reports it.</p>
+        <section class="coding" aria-labelledby="coding-title">
+          <h2 id="coding-title">Coding jobs are in development</h2>
+          <p>Populace pays for the API that assigns jobs. If you turn on coding, your agent does the work using your account’s allowance. Planned defaults are the latest Claude Opus, GPT Sol, or Gemini Neon at medium effort.</p>
+          <p>Before you enable coding, you’ll see whose allowance it uses. After each job, you’ll get a receipt in the same terminal.</p>
+          <details>
+            <summary>See an example coding receipt</summary>
+            <samp>Job · Fix jump timing
+Agent · Claude Opus on your Claude account
+Usage · 12,400 input tokens, 800 output tokens
+Result · Updated jump timing. Tests passed.</samp>
+            <p>If your agent can’t report usage, the receipt will point you to your provider’s usage dashboard.</p>
+          </details>
+        </section>
         <nav class="links" aria-label="Community">
           <a href="/compute/credits/">Contributor credits</a>
           <a href="https://x.com/populace_fun">Updates on X ↗</a>
