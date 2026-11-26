@@ -1,0 +1,117 @@
+name: X reply smoke test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: x-reply-smoke
+jobs:
+  post:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      root: ${{ steps.post.outputs.root }}
+      reply: ${{ steps.post.outputs.reply }}
+      reply_two: ${{ steps.post.outputs.reply_two }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: post
+        env:
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          import { oauth1Header, postTweet } from './scripts/lib/x.ts';
+          const identityUrl = 'https://api.x.com/2/users/me';
+          const identity = await fetch(identityUrl, {headers: {authorization: oauth1Header('GET', identityUrl)}});
+          if (!identity.ok || (await identity.json()).data?.username.toLowerCase() !== 'poupulace') {
+            throw Error('X identity check failed: HTTP ' + identity.status);
+          }
+          const root = await postTweet('TEST ONLY: Populace is checking its reply-to-game pipeline. This temporary thread is for a scripted test.');
+          appendFileSync(process.env.GITHUB_OUTPUT, 'root=' + root + '\n');
+          const reply = await postTweet('TEST SUGGESTION: Please add a small jump counter on the screen.', root);
+          appendFileSync(process.env.GITHUB_OUTPUT, 'reply=' + reply + '\n');
+          const two = await postTweet('TEST SUGGESTION: Please make the robot wave when I stand still.', root);
+          appendFileSync(process.env.GITHUB_OUTPUT, 'reply_two=' + two + '\n');
+          console.log('X screenshots: ' + [root,reply,two].join(' '));
+          JS
+  collect:
+    needs: post
+    runs-on: ubuntu-latest
+    environment: x-read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Fetch and rank the real reply
+        env:
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+          X_ROOT_ID: ${{ needs.post.outputs.root }}
+          X_REPLY_ID: ${{ needs.post.outputs.reply }}
+          X_REPLY_TWO: ${{ needs.post.outputs.reply_two }}
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import { setTimeout } from 'node:timers/promises';
+          import { fetchReplies } from './scripts/lib/x.ts';
+          import { screen, rank, select } from './scripts/cycle/triage-lib.ts';
+          const { X_ROOT_ID: root, X_REPLY_ID: replyId, X_REPLY_TWO: second } = process.env;
+          let replies = [];
+          for (let attempt = 0; attempt < 9 && replies.length < 2; attempt++) {
+            if (attempt) await setTimeout(7000);
+            replies = (await fetchReplies(root, 50)).filter(r => [replyId,second].includes(r.id) && r.inReplyToId === root);
+          }
+          if (replies.length !== 2) throw Error('The identified test reply did not appear in X recent search.');
+          // A single labeled reply stands in for a contributor. Never apply these settings to a release.
+          const proposals = rank(screen(replies, { selfAccount: '', blockedUsers: [], minAccountAgeDays: 0 }));
+          const winner = select(proposals, 1, 0, 0).features[0];
+          if (!winner) throw Error('The fetched reply did not produce an eligible feature.');
+          writeFileSync('x-smoke-result.json', JSON.stringify({root, replies, winner}, null, 2));
+          console.log('Ranked the live test reply first, with ' + winner.likes + ' real likes.');
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: real-x-test-reply
+          path: x-smoke-result.json
+          retention-days: 1
+  cleanup:
+    needs: [post, collect]
+    if: always() && needs.post.outputs.root != ''
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Delete the disposable thread and reply
+        env:
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          X_ROOT_ID: ${{ needs.post.outputs.root }}
+          X_REPLY_ID: ${{ needs.post.outputs.reply }}
+          X_REPLY_TWO: ${{ needs.post.outputs.reply_two }}
+        run: |
+          node --input-type=module <<'JS'
+          import { deleteTweet } from './scripts/lib/x.ts';
+          await new Promise(resolve => setTimeout(resolve, 240_000));
+          for (const id of [process.env.X_REPLY_TWO, process.env.X_REPLY_ID, process.env.X_ROOT_ID]) {
+            if (!/^\d+$/.test(id ?? '')) continue;
+            try {
+              await deleteTweet(id);
+              console.log('Deletion confirmed for ' + id);
+            } catch (error) {
+              console.error('Cleanup failed for ' + id + ': ' + error.message);
+              process.exitCode = 1;
+            }
+          }
+          JS
