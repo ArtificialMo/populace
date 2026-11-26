@@ -1,0 +1,3 @@
+/contribute /compute/ 301
+/contribute/ /compute/ 301
+/contribute/* /compute/:splat 301
