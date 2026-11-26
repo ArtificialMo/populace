@@ -77,9 +77,11 @@ export function mountHud(): Hud {
   pill.append(pauseBtn, muteBtn, h("span", "divider"), mark);
   bar.append(pill);
   const side = h("div", "hud__side");
+  const compute = h("a", "hud__compute", "Lend compute");
+  compute.href = brand.computeUrl;
   const perf = h("div", "perf");
   perf.setAttribute("aria-hidden", "true");
-  side.append(perf);
+  side.append(compute, perf);
   bar.append(side);
   root.append(bar);
 
@@ -408,7 +410,7 @@ function renderCredits(v: ManifestVersion): HTMLDetailsElement {
 
   if (Number.isSafeInteger(v.version) && v.version > 0) {
     const volunteers = h("a", "tt__tweet", "Volunteer test credits ↗");
-    volunteers.href = `https://joinpopulace.pages.dev/credits?post=${v.version}`;
+    volunteers.href = new URL(`credits/?post=${v.version}`, brand.computeUrl).href;
     volunteers.target = "_blank";
     volunteers.rel = "noopener noreferrer";
     details.append(volunteers);

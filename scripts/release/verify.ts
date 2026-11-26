@@ -1,7 +1,7 @@
 /**
  * Verify a deployed site (preview or production).
  *
- *   node scripts/release/verify.ts --url https://populace.pages.dev --version 2 [--browser]
+ *   node scripts/release/verify.ts --url https://populace.fun --version 2 [--browser]
  *
  * HTTP checks: latest page, permanent version path, version manifest, a hashed
  * asset (served with a JS MIME type), the oldest version (time travel), 404s.

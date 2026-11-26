@@ -9,8 +9,8 @@ and redacts them in logs.
 
 | What | Why | Notes |
 |---|---|---|
-| Domain (e.g. `populace.gg`, `playpopulace.com`, `populace.game`) | Canonical URL | Availability could not be checked from the build sandbox. Run `docs/NAME_RESEARCH.md` §4 |
-| X account `@playpopulace` (or alternative) | Release posts, collecting replies | Must own the developer app below |
+| Domain `populace.fun` | Canonical URL | Cloudflare Pages custom domain |
+| X account `@populace_fun` | Release posts, collecting replies | Must own the developer app below |
 | X developer account + project/app | API access | Pay-per-use credits (see §3) |
 | Cloudflare account | Pages hosting + R2 archive | Free plan is sufficient to start |
 | GitHub repository | Code, Actions | Add branch protection on `main` |

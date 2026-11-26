@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contributor credits · Populace</title>
+  <link rel="icon" href="/compute/robot.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/compute/style.css">
+  <script type="module" src="/compute/credits.js"></script>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <a class="wordmark" href="https://populace.fun/compute/">Populace Contributor</a>
+      <a href="https://x.com/populace_fun">@populace_fun ↗</a>
+    </header>
+    <section class="card" aria-labelledby="title">
+      <div class="intro">
+        <h1 id="title">Thanks for pitching in.</h1>
+        <p>Volunteers who shared spare computer time to test Populace.</p>
+      </div>
+      <div class="stage"><img src="/compute/robot.svg" width="200" height="220" alt="Populace’s robot mascot"></div>
+      <div class="credit-list">
+        <p id="status" role="status">Loading credits…</p>
+        <ul id="contributors" aria-label="Contributors"></ul>
+        <nav aria-label="Credit pages">
+          <a id="previous" hidden>Previous</a>
+          <a id="next" hidden>Next</a>
+        </nav>
+        <p class="note">Names are chosen by volunteers. Add <code>--credit "Your nickname"</code> when you start to appear here.</p>
+        <p class="note">To remove your credit, stop the worker and run <code>populace-contributor forget</code> on the same device.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

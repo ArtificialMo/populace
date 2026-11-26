@@ -6,8 +6,8 @@ export const brand = {
   name: "Populace",
   tagline: "Imagined by humans. Built by machines.",
   /** Public X account that publishes releases (without "@"). */
-  xHandle: "poupulace",
-  /** Canonical site origin. Placeholder until the domain is registered. */
-  siteUrl: "https://populace.pages.dev",
+  xHandle: "populace_fun",
+  siteUrl: "https://populace.fun",
+  computeUrl: "https://populace.fun/compute/",
   motto: "Imagined by humans. Built by machines.",
 } as const;

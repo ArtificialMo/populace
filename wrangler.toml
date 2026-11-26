@@ -7,3 +7,7 @@ compatibility_date = "2026-11-01"
 [[r2_buckets]]
 binding = "ARCHIVE"
 bucket_name = "populace-archive"
+
+[[services]]
+binding = "CONTRIBUTOR"
+service = "populace-contributor"

@@ -7,7 +7,7 @@
   "minLikesForFeature": 2,
   "dryRun": true,
   "x": {
-    "account": "poupulace",
+    "account": "populace_fun",
     "maxRepliesToFetch": 3000,
     "minAccountAgeDays": 7
   },

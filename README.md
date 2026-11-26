@@ -88,7 +88,7 @@ outside gameplay code. Setup: **[docs/CREDENTIALS.md](docs/CREDENTIALS.md)**.
 > A little robot in an endless world.
 > Here's your robot. Now make a game.
 >
-> https://populace.pages.dev/
+> https://populace.fun/
 
 (That text is longer than 280 characters. It needs X Premium long posts, or split it:
 post 1 ends at "…every new version." and post 2 starts at "Every previous version…". Attach
