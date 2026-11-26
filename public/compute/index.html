@@ -23,12 +23,11 @@
       <div class="contribute">
         <div class="intro">
           <h1 id="title">Give our robot a&nbsp;hand.</h1>
-          <p>Players vote on what goes into Populace. We’re building a way for your coding agent to help turn those ideas into features.</p>
-          <p class="models"><strong>Planned defaults</strong> Latest Claude Opus, GPT Sol, or Gemini Neon at medium effort. Build jobs will use your agent’s allowance.</p>
+          <p>Players vote on what goes into Populace. You can lend your computer to check that the game works.</p>
         </div>
         <section class="setup" aria-labelledby="setup-title">
           <h2 id="setup-title">Try standby</h2>
-          <p class="next">Browser checks are available today and use no AI credits.</p>
+          <p class="next">Start once. Requested browser checks run automatically while standby is on.</p>
           <button id="copy" type="button" hidden>Copy setup prompt</button>
           <p class="next">Paste it into Codex, Claude Code, or Antigravity.</p>
           <details id="setup">
@@ -51,15 +50,15 @@ On macOS or Linux, add --now and explain that it can run while I’m using my co
         </svg>
       </div>
       <section class="session" aria-labelledby="session-title">
-        <h2 id="session-title">What you’re donating</h2>
+        <h2 id="session-title">What happens after you start</h2>
         <dl>
           <div>
-            <dt><span class="session__icon" aria-hidden="true">◷</span> Wait quietly</dt>
-            <dd>Minimize the terminal. It checks for work and waits.</dd>
+            <dt><span class="session__icon" aria-hidden="true">◷</span> Start once</dt>
+            <dd>Leave the terminal open. On Windows, a requested check starts after a minute of idle time while plugged in.</dd>
           </div>
           <div>
-            <dt><span class="session__icon" aria-hidden="true">ϟ</span> Run when needed</dt>
-            <dd>When Populace requests a check, you’ll see it start in your terminal.</dd>
+            <dt><span class="session__icon" aria-hidden="true">ϟ</span> Zero AI credits</dt>
+            <dd>Standby and browser checks use zero AI credits. The terminal shows when a check starts and how it went.</dd>
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
@@ -69,7 +68,8 @@ On macOS or Linux, add --now and explain that it can run while I’m using my co
       </section>
       <div class="contribute-footer">
         <p class="note">The queue gets the test result and load time. It uses your IP to limit requests. Public credit is optional.</p>
-        <p class="note">Windows waits until you’re idle and plugged in by default. On macOS or Linux, <code>--now</code> lets it run while you’re active.</p>
+        <p class="note">On macOS or Linux, <code>--now</code> lets checks run while you’re active. Any chat you use to help with setup uses your usual allowance.</p>
+        <p class="note"><strong>Coding jobs are in development.</strong> Planned defaults are the latest Claude Opus, GPT Sol, or Gemini Neon at medium effort. Before you enable jobs that use your allowance, we’ll show which account they use. After each job, a terminal summary will show the task, model, what changed, and usage when the provider reports it.</p>
         <nav class="links" aria-label="Community">
           <a href="/compute/credits/">Contributor credits</a>
           <a href="https://x.com/populace_fun">Updates on X ↗</a>
