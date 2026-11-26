@@ -10,7 +10,10 @@ Then:
 
 1. Write .cycle/{{NNN3}}/plan.md: for each selected item, decide implement / adapt / decline, with a
    one-line reason. Decline anything unsafe, not original (existing franchises: make an original take
-   or decline), or outside the allowed paths. Prefer a small number of polished changes over many rough ones.
+   or decline), or outside the allowed paths. Implement every safe, feasible selected proposal tied on likes
+   when the proposals can coexist. If equally liked choices directly conflict, write
+   .cycle/{{NNN3}}/tie-conflict.md with their proposal IDs and why both cannot coexist, then stop.
+   Do not pick a winner or make a release draft for that conflict. Those choices need an X poll.
 2. Implement the plan in src/ (and tests/, public/ if needed). Balance requests change values in
    src/config/tuning.ts or src/config/graphics.ts only.
 3. Investigate bug reports. Reproduce with tests or scripts/dev/screenshot.ts before fixing.

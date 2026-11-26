@@ -85,4 +85,15 @@ describe("ranking", () => {
     expect(md.match(/^  ~~~text$/gm)!.length).toBe(sel.features.length + sel.fixes.length + sel.balance.length);
     expect(md).not.toContain("API keys");
   });
+
+  it("keeps proposals tied at the selection cutoff", () => {
+    const proposals = rank(screen([
+      reply("Add a jump counter", 12, "hop"),
+      reply("Add a sunset", 12, "sun"),
+      reply("Add a tiny moon", 10, "luna"),
+    ], opts));
+    const sel = select(proposals, 1, 0, 2);
+    expect(sel.features.map((p) => p.primary.author).sort()).toEqual(["hop", "sun"]);
+    expect(sel.fixes).toEqual([]);
+  });
 });

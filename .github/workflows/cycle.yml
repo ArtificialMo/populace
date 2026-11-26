@@ -96,6 +96,20 @@ jobs:
             --max-turns 250
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm run *),Bash(npx tsc *),Bash(npx vitest *),Bash(npx playwright test *),Bash(node scripts/dev/*),Bash(node scripts/bench/*),Bash(git status*),Bash(git diff*),Bash(ls *),Bash(cat *)"
             --disallowedTools "WebFetch,WebSearch"
+      - name: Stop for an unresolved voting tie
+        id: tie
+        run: |
+          N=$(printf %03d ${{ needs.gate.outputs.next }})
+          if test -s ".cycle/$N/tie-conflict.md"; then
+            echo "::error::Equally liked proposals conflict. Resolve the tie with an X poll before releasing."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.tie.outcome == 'failure'
+        with:
+          name: conflicting-proposals
+          path: .cycle/*/tie-conflict.md
+          include-hidden-files: true
       - name: Export patch (this job cannot push)
         run: |
           git add -A src public tests releases index.html bench/baseline.json docs/devlog || true

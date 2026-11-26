@@ -188,11 +188,15 @@ export interface Selection {
 }
 
 export function select(ps: Proposal[], maxFeatures: number, maxFixes: number, minLikes: number): Selection {
+  const atCutoff = (items: Proposal[], limit: number): Proposal[] => {
+    const cutoff = items[limit - 1];
+    return cutoff ? items.filter((item, index) => index < limit || item.likes === cutoff.likes) : items.slice(0, limit);
+  };
   return {
-    features: ps.filter((p) => p.kind === "feature" && p.likes >= minLikes).slice(0, maxFeatures),
+    features: atCutoff(ps.filter((p) => p.kind === "feature" && p.likes >= minLikes), maxFeatures),
     // Bugs are investigated regardless of likes; likes only order them.
-    fixes: ps.filter((p) => p.kind === "bug").slice(0, maxFixes),
-    balance: ps.filter((p) => p.kind === "balance" && p.likes >= minLikes).slice(0, maxFeatures),
+    fixes: atCutoff(ps.filter((p) => p.kind === "bug"), maxFixes),
+    balance: atCutoff(ps.filter((p) => p.kind === "balance" && p.likes >= minLikes), maxFeatures),
   };
 }
 
