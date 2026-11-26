@@ -26,20 +26,23 @@
           <p>Players vote on what goes into Populace. You can lend your computer to check that the game works.</p>
         </div>
         <section class="setup" aria-labelledby="setup-title">
-          <h2 id="setup-title">Try standby</h2>
-          <p class="next">Start once. Requested browser checks run automatically while standby is on.</p>
+          <h2 id="setup-title">Start from chat</h2>
+          <p class="next">Paste once to run browser checks in the background.</p>
           <button id="copy" type="button" hidden>Copy setup prompt</button>
-          <p class="next">Paste it into Codex, Claude Code, or Antigravity.</p>
+          <p class="next">Use a local Claude Code, Codex, or Antigravity chat.</p>
           <details id="setup">
             <summary>View setup prompt</summary>
-            <textarea id="prompt" rows="10" readonly aria-label="Agent setup prompt">Install or update Populace Contributor for browser checks:
-npm install -g https://populace.fun/compute/populace-contributor-0.6.1.tgz
+            <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Install or update Populace Contributor and turn on background browser checks on my computer. It can keep waiting after I close this chat.
+
+npm install -g https://populace.fun/compute/populace-contributor-0.7.0.tgz
 populace-contributor setup
+populace-contributor start --background
 
-Show me how to start it myself from my terminal:
-populace-contributor start
+On macOS or Linux, add --now to the start command. That lets a check run while I’m active.
 
-On macOS or Linux, add --now and explain that it can run while I’m using my computer. Tell me to leave the terminal open or minimized and how to stop it.</textarea>
+Run populace-contributor status and show me the result here. When I ask “What did Populace do?”, run status again and summarize any checks.
+
+When I say “Stop Populace”, run populace-contributor stop and confirm it’s off.</textarea>
           </details>
         </section>
       </div>
@@ -54,15 +57,15 @@ On macOS or Linux, add --now and explain that it can run while I’m using my co
         <dl>
           <div>
             <dt><span class="session__icon" aria-hidden="true">◷</span> Start once</dt>
-            <dd>Leave the terminal open. On Windows, a requested check starts after a minute of idle time while plugged in.</dd>
+            <dd>Your agent starts standby in the background. On Windows, checks wait until you’re idle and plugged in.</dd>
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">ϟ</span> Zero AI credits</dt>
-            <dd>Waiting and checking use zero AI credits. The terminal says what it checked, how it went, and how many credits it used: zero.</dd>
+            <dd>Waiting and checking use zero AI credits. Ask “What did Populace do?” to see recent checks and results in chat.</dd>
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
-            <dd>Close the terminal or press <kbd>Ctrl+C</kbd>.</dd>
+            <dd>Say “Stop Populace” in chat. Standby keeps running if you close the chat and starts again only when you ask.</dd>
           </div>
         </dl>
       </section>
@@ -72,7 +75,7 @@ On macOS or Linux, add --now and explain that it can run while I’m using my co
         <section class="coding" aria-labelledby="coding-title">
           <h2 id="coding-title">Coding jobs are in development</h2>
           <p>Populace pays for the API that assigns jobs. If you turn on coding, your agent does the work using your account’s allowance. Planned defaults are the latest Claude Opus, GPT Sol, or Gemini Neon at medium effort.</p>
-          <p>Before you enable coding, you’ll see whose allowance it uses. After each job, you’ll get a receipt in the same terminal.</p>
+          <p>Before you enable coding, you’ll see whose allowance it uses. After each job, you’ll be able to ask your agent for a receipt in chat.</p>
           <details>
             <summary>See an example coding receipt</summary>
             <samp>Job · Fix jump timing
