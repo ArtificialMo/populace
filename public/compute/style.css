@@ -30,6 +30,8 @@ h1 { margin: 0; font: 900 clamp(2.75rem, 7vw, 5.4rem)/.99 ui-rounded, system-ui,
 .card--contribute { align-items: start; }
 .contribute { min-width: 0; }
 .intro > p { max-width: 42ch; margin: .85rem 0 0; color: var(--muted); font-size: 1.04rem; }
+.intro > .models { font-size: .9rem; }
+.models strong { display: block; color: var(--ink); }
 button {
   min-height: 3rem;
   border: 0;
@@ -55,6 +57,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
 }
 .stage img { width: 69%; height: auto; }
 .setup { margin-top: 1rem; }
+.setup h2 { margin: 0; font-size: 1.15rem; }
+.setup h2 + p { margin: .15rem 0 .7rem; }
 .setup details { margin-top: .65rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); }
 .setup summary { padding: .65rem .9rem; color: var(--ink); font-weight: 750; cursor: pointer; }
 .setup summary::marker { color: var(--coral); }

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Donate a little spare computer time to help test Populace.">
+  <meta name="description" content="Help build Populace, a browser game shaped by its players.">
   <meta property="og:title" content="Populace Contributor">
-  <meta property="og:description" content="Give our robot a hand. Donate spare computer time to test the game.">
+  <meta property="og:description" content="Help build a browser game shaped by its players.">
   <title>Populace Contributor</title>
   <link rel="canonical" href="https://populace.fun/compute/">
-  <link rel="icon" href="/compute/robot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/compute/style.css?v=3">
+  <link rel="icon" href="/compute/robot.svg?v=3" type="image/svg+xml">
+  <link rel="stylesheet" href="/compute/style.css?v=4">
   <script src="/compute/copy.js" defer></script>
 </head>
 <body>
@@ -23,39 +23,42 @@
       <div class="contribute">
         <div class="intro">
           <h1 id="title">Give our robot a&nbsp;hand.</h1>
-          <p>Players vote on what goes into Populace. You can help us test the game by running a quick browser check on your computer.</p>
+          <p>Players vote on what goes into Populace. We’re building a way for your coding agent to help turn those ideas into features.</p>
+          <p class="models"><strong>Planned defaults</strong> Latest Claude Opus, GPT Sol, or Gemini Neon at medium effort. Build jobs will use your agent’s allowance.</p>
         </div>
-        <div class="setup">
+        <section class="setup" aria-labelledby="setup-title">
+          <h2 id="setup-title">Try standby</h2>
+          <p class="next">Browser checks are available today and use no AI credits.</p>
           <button id="copy" type="button" hidden>Copy setup prompt</button>
           <p class="next">Paste it into Codex, Claude Code, or Antigravity.</p>
           <details id="setup">
             <summary>View setup prompt</summary>
-            <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Install or update Populace Contributor:
-npm install -g https://populace.fun/compute/populace-contributor-0.5.0.tgz
+            <textarea id="prompt" rows="10" readonly aria-label="Agent setup prompt">Install or update Populace Contributor for browser checks:
+npm install -g https://populace.fun/compute/populace-contributor-0.6.0.tgz
 populace-contributor setup
 
 Show me how to start it myself from my terminal:
 populace-contributor start
 
-On macOS or Linux, add --now and explain that it can run while I’m using my computer. Show me how to try one check, choose a longer session with --minutes 120, or add an optional public nickname. Tell me to leave the terminal open, type +30 and press Enter to extend, or press Ctrl+C to stop.</textarea>
+On macOS or Linux, add --now and explain that it can run while I’m using my computer. Tell me to leave the terminal open or minimized and how to stop it.</textarea>
           </details>
-        </div>
+        </section>
       </div>
-      <div class="stage"><img src="/compute/robot.svg?v=2" width="200" height="220" alt="Populace’s robot mascot"></div>
+      <div class="stage"><img src="/compute/robot.svg?v=3" width="200" height="220" alt="Populace’s robot mascot"></div>
       <section class="session" aria-labelledby="session-title">
         <h2 id="session-title">What you’re donating</h2>
         <dl>
           <div>
-            <dt><span class="session__icon" aria-hidden="true">◷</span> 30 minutes on standby</dt>
-            <dd>Leave the terminal open. It waits for work and prints a message when a test starts. Waiting counts toward the 30 minutes. Some sessions may get no tests.</dd>
+            <dt><span class="session__icon" aria-hidden="true">◷</span> Wait quietly</dt>
+            <dd>Minimize the terminal. It checks for work and waits.</dd>
           </div>
           <div>
-            <dt><span class="session__icon" aria-hidden="true">ϟ</span> No AI credits for tests</dt>
-            <dd>Chromium checks that the game loads and the robot can jump. If you ask an AI for setup help, that chat uses your usual allowance.</dd>
+            <dt><span class="session__icon" aria-hidden="true">ϟ</span> Run when needed</dt>
+            <dd>When Populace requests a check, you’ll see it start in your terminal.</dd>
           </div>
           <div>
-            <dt><span class="session__icon" aria-hidden="true">+</span> Add time or stop</dt>
-            <dd>Choose a longer session up front with <code>--minutes 120</code>, or type <kbd>+30</kbd> and press Enter when the reminder appears. <kbd>Ctrl+C</kbd> stops it anytime.</dd>
+            <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
+            <dd>Close the terminal or press <kbd>Ctrl+C</kbd>.</dd>
           </div>
         </dl>
       </section>
