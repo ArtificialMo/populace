@@ -55,7 +55,19 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
   border-radius: 2rem;
   background: var(--coral);
 }
-.stage img { width: 69%; height: auto; }
+.stage img, .stage svg { width: 69%; height: auto; }
+.card--contribute .stage { background: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .stage__eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 6s ease-in-out infinite;
+  }
+  @keyframes blink {
+    0%, 76%, 81%, 100% { transform: scaleY(1); }
+    78%, 79% { transform: scaleY(.08); }
+  }
+}
 .setup { margin-top: 1rem; }
 .setup h2 { margin: 0; font-size: 1.15rem; }
 .setup h2 + p { margin: .15rem 0 .7rem; }
