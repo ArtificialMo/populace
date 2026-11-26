@@ -1,0 +1,28 @@
+name: Luna orchestration pilot
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  draft-briefs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Screen sample game suggestions
+        run: node scripts/cycle/collect.ts --dry-run --version 1
+      - name: Draft contributor briefs with Luna Flex
+        run: node scripts/cycle/orchestrate.ts --input .cycle/001/PLAN_INPUT.md --out contributor-briefs.txt
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contributor-briefs
+          path: contributor-briefs.txt
+          if-no-files-found: error
