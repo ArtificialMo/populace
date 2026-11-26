@@ -10,7 +10,7 @@
   <title>Populace Contributor</title>
   <link rel="canonical" href="https://populace.fun/compute/">
   <link rel="icon" href="/compute/robot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/compute/style.css?v=2">
+  <link rel="stylesheet" href="/compute/style.css?v=3">
   <script src="/compute/copy.js" defer></script>
 </head>
 <body>
@@ -30,41 +30,44 @@
           <p class="next">Paste it into Codex, Claude Code, or Antigravity.</p>
           <details id="setup">
             <summary>View setup prompt</summary>
-            <textarea id="prompt" rows="10" readonly aria-label="Agent setup prompt">Install Populace Contributor:
-npm install -g https://populace.fun/compute/populace-contributor-0.4.0.tgz
+            <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Install or update Populace Contributor:
+npm install -g https://populace.fun/compute/populace-contributor-0.5.0.tgz
 populace-contributor setup
 
-Show me how to start:
+Show me how to start it myself from my terminal:
 populace-contributor start
 
-On macOS or Linux, add --now. Show me how to run for 10 minutes or try one check, how to add an optional public nickname, and how to stop with Ctrl+C.</textarea>
+On macOS or Linux, add --now and explain that it can run while I’m using my computer. Show me how to try one check, choose a longer session with --minutes 120, or add an optional public nickname. Tell me to leave the terminal open, type +30 and press Enter to extend, or press Ctrl+C to stop.</textarea>
           </details>
         </div>
-        <section class="session" aria-labelledby="session-title">
-          <h2 id="session-title">What you’re donating</h2>
-          <dl>
-            <div>
-              <dt><span class="session__icon" aria-hidden="true">◷</span> A bit of computer time</dt>
-              <dd>By default, a session lasts up to 30 minutes and runs one test at a time. You can also run just one test.</dd>
-            </div>
-            <div>
-              <dt><span class="session__icon" aria-hidden="true">ϟ</span> No AI credits for tests</dt>
-              <dd>The tests open Populace in Chromium and check that the game loads and the robot can jump. If you use an AI to set up, that chat uses your usual allowance.</dd>
-            </div>
-            <div>
-              <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
-              <dd>You start each session. Press <kbd>Ctrl+C</kbd> in the terminal to stop.</dd>
-            </div>
-          </dl>
-        </section>
-        <p class="note">No Populace account needed. Public credit is optional.</p>
+      </div>
+      <div class="stage"><img src="/compute/robot.svg?v=2" width="200" height="220" alt="Populace’s robot mascot"></div>
+      <section class="session" aria-labelledby="session-title">
+        <h2 id="session-title">What you’re donating</h2>
+        <dl>
+          <div>
+            <dt><span class="session__icon" aria-hidden="true">◷</span> 30 minutes on standby</dt>
+            <dd>Leave the terminal open. It waits for work and prints a message when a test starts. Waiting counts toward the 30 minutes. Some sessions may get no tests.</dd>
+          </div>
+          <div>
+            <dt><span class="session__icon" aria-hidden="true">ϟ</span> No AI credits for tests</dt>
+            <dd>Chromium checks that the game loads and the robot can jump. If you ask an AI for setup help, that chat uses your usual allowance.</dd>
+          </div>
+          <div>
+            <dt><span class="session__icon" aria-hidden="true">+</span> Add time or stop</dt>
+            <dd>Choose a longer session up front with <code>--minutes 120</code>, or type <kbd>+30</kbd> and press Enter when the reminder appears. <kbd>Ctrl+C</kbd> stops it anytime.</dd>
+          </div>
+        </dl>
+      </section>
+      <div class="contribute-footer">
+        <p class="note">The queue gets the test result and load time. It uses your IP to limit requests. Public credit is optional.</p>
+        <p class="note">Windows waits until you’re idle and plugged in by default. On macOS or Linux, <code>--now</code> lets it run while you’re active.</p>
         <nav class="links" aria-label="Community">
           <a href="/compute/credits/">Contributor credits</a>
           <a href="https://x.com/populace_fun">Updates on X ↗</a>
         </nav>
         <span class="sr-only" id="feedback" role="status"></span>
       </div>
-      <div class="stage"><img src="/compute/robot.svg?v=2" width="200" height="220" alt="Populace’s robot mascot"></div>
     </section>
   </main>
 </body>

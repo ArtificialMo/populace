@@ -75,20 +75,22 @@ export function mountHud(): Hud {
     '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="mute-btn__waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mute-btn__x" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const pill = h("div", "hud__pill");
   pill.append(pauseBtn, muteBtn, h("span", "divider"), mark);
-  bar.append(pill);
-  const side = h("div", "hud__side");
-  const actions = h("div", "hud__actions");
   const how = h("button", "hud__action", "How it works?");
   how.type = "button";
   how.setAttribute("aria-haspopup", "dialog");
   mark.setAttribute("aria-haspopup", "dialog");
-  const compute = h("button", "hud__action", "Contribute compute 😄");
-  compute.type = "button";
-  compute.setAttribute("aria-haspopup", "dialog");
-  actions.append(how, compute);
+  const group = h("div", "hud__group");
+  group.append(pill, how);
+  bar.append(group);
+  const side = h("div", "hud__side");
+  const compute = h("a", "hud__action", "Contribute spare compute to Populace 😄");
+  compute.href = brand.computeUrl;
+  const arrow = h("span", "hud__arrow", "→");
+  arrow.setAttribute("aria-hidden", "true");
+  compute.append(arrow);
   const perf = h("div", "perf");
   perf.setAttribute("aria-hidden", "true");
-  side.append(actions, perf);
+  side.append(compute, perf);
   bar.append(side);
   root.append(bar);
 
@@ -132,7 +134,6 @@ export function mountHud(): Hud {
   const panel = buildPanel();
   mark.addEventListener("click", () => panel.open("history"));
   how.addEventListener("click", () => panel.open("how"));
-  compute.addEventListener("click", () => panel.open("compute"));
   let gameRef: Game | null = null;
   let paused = false;
   let lastPauseChange = 0;
@@ -286,9 +287,8 @@ function buildPanel() {
   x.rel = "noopener noreferrer";
   const voting = h("p");
   voting.append("Reply to the latest release post on X with an idea. Likes count as votes during the 12-hour window. Find the post at ", x, ".");
-  const seeCompute = h("button", "hud__action", "Contribute compute 😄");
-  seeCompute.type = "button";
-  seeCompute.addEventListener("click", () => api.open("compute"));
+  const seeCompute = h("a", "hud__action", "See how to help →");
+  seeCompute.href = brand.computeUrl;
   how.append(
     h("h3", "tt__name", "Suggest and vote"),
     voting,
@@ -298,25 +298,13 @@ function buildPanel() {
     h("p", "", "You can volunteer computer time to check that the game loads and the robot can jump."),
     seeCompute,
   );
-  const compute = h("div", "tt__about");
-  const setup = h("a", "tt__handle", "Open setup instructions");
-  setup.href = brand.computeUrl;
-  compute.append(
-    h("h3", "tt__name", "Time and resources"),
-    h("p", "", "A session lasts up to 30 minutes by default and runs one browser check at a time. Choose a shorter session or try one check."),
-    h("h3", "tt__name", "AI model and credits"),
-    h("p", "", "Game checks use your computer and internet connection. They use no AI model or subscription credits."),
-    h("h3", "tt__name", "Start and stop"),
-    h("p", "", "You start each session. Press Ctrl+C in its terminal to stop at any time."),
-    setup,
-  );
   const foot = h("footer", "tt__foot", brand.motto);
-  sheet.append(head, history, how, compute, foot);
+  sheet.append(head, history, how, foot);
   overlay.append(sheet);
   document.body.append(overlay);
 
   let loaded = false;
-  let view: "history" | "how" | "compute" = "history";
+  let view: "history" | "how" = "history";
   let returnFocus: HTMLElement | null = null;
   // Logical open state (the is-open class is added a frame later, for the slide-in transition).
   let opened = false;
@@ -330,10 +318,9 @@ function buildPanel() {
       view = next;
       const showHistory = view === "history";
       eyebrow.hidden = !showHistory;
-      title.textContent = { history: "Every version, playable", how: "How it works?", compute: "Contribute compute" }[view];
+      title.textContent = showHistory ? "Every version, playable" : "How it works?";
       history.hidden = !showHistory;
-      how.hidden = view !== "how";
-      compute.hidden = view !== "compute";
+      how.hidden = showHistory;
       sheet.scrollTop = 0;
       opened = true;
       overlay.hidden = false;

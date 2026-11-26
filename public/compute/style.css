@@ -70,14 +70,15 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
   background: var(--paper);
   font: .9rem/1.55 monospace;
 }
-.session { margin: 1rem 0; }
+.session, .contribute-footer { grid-column: 1 / -1; min-width: 0; }
+.session { margin: 1.15rem 0 .85rem; }
 .session h2 { margin: 0 0 .4rem; font-size: 1.15rem; letter-spacing: -.02em; }
-.session dl { margin: 0; }
-.session dl > div { padding: .55rem 0; border-bottom: 1px solid var(--line); }
+.session dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin: 0; }
+.session dl > div { padding: .75rem; border: 1px solid var(--line); border-radius: .85rem; }
 .session dt { display: flex; align-items: center; gap: .45rem; font-weight: 750; }
-.session__icon { flex: none; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--coral); font-size: .8rem; line-height: 1; }
-.session dd { margin: .15rem 0 0 1.7rem; color: var(--muted); font-size: .9rem; }
-.session kbd { white-space: nowrap; }
+.session__icon { flex: none; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--coral); font-size: 1.05rem; line-height: 1; }
+.session dd { margin: .3rem 0 0; color: var(--muted); font-size: .9rem; }
+.session :is(code, kbd) { white-space: nowrap; }
 .note { margin: .45rem 0 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .links { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: .8rem; font-size: .85rem; }
@@ -91,4 +92,5 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
   .page { padding-top: 1.25rem; }
   .card { grid-template-columns: 1fr; gap: 0; }
   .stage { order: -1; width: min(55%, 9rem); margin-bottom: 1.25rem; border-radius: 1.25rem; }
+  .session dl { grid-template-columns: 1fr; gap: .6rem; }
 }
