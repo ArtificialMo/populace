@@ -77,7 +77,7 @@ export function mountHud(): Hud {
   pill.append(pauseBtn, muteBtn, h("span", "divider"), mark);
   bar.append(pill);
   const side = h("div", "hud__side");
-  const compute = h("a", "hud__compute", "Lend compute");
+  const compute = h("a", "hud__compute", "Lend us a little spare compute 😄");
   compute.href = brand.computeUrl;
   const perf = h("div", "perf");
   perf.setAttribute("aria-hidden", "true");
