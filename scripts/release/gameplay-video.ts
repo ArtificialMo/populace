@@ -34,7 +34,6 @@ export async function createGameplayVideo(): Promise<{ path: string; cleanup: ()
       deviceScaleFactor: 1,
       recordVideo: { dir: tempDir, size: { width: 640, height: 360 } },
     });
-    const recordingStartedAt = Date.now();
     const page = await context.newPage();
     await page.goto(`${server.url}?quality=high&scale=0.5`);
     await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 180_000 });
@@ -57,18 +56,33 @@ export async function createGameplayVideo(): Promise<{ path: string; cleanup: ()
     await page.keyboard.up("KeyW");
     await page.waitForTimeout(2_200);
     const recording = page.video();
-    const clipOffset = Math.max(0, (Date.now() - recordingStartedAt) / 1000 - 0.25);
     await context.close();
     context = undefined;
     await browser.close();
     browser = undefined;
     if (!recording) throw new Error("Playwright did not create a gameplay recording");
     const webmPath = await recording.path();
+    // Browser and encoder clocks can differ. Select the gameplay at the end of the
+    // recording using its packet times so the seek stays inside the actual video.
+    const timestamps = execFileSync("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", webmPath,
+    ], { encoding: "utf8" });
+    const lastFrame = timestamps.trim().split(/\r?\n/).reduce((last, line) => {
+      const time = Number.parseFloat(line);
+      return Number.isFinite(time) ? Math.max(last, time) : last;
+    }, 0);
+    if (lastFrame < 2) throw new Error("Gameplay recording contains less than two seconds of video");
+    const clipOffset = Math.max(0, lastFrame - 5.4);
     execFileSync("ffmpeg", [
       "-hide_banner", "-loglevel", "error", "-y", "-i", webmPath, "-ss", clipOffset.toFixed(3), "-t", "5.5",
       "-an", "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p",
       "-r", "30", "-movflags", "+faststart", mp4Path,
     ], { stdio: "inherit" });
+    const duration = Number(execFileSync("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration",
+      "-of", "default=noprint_wrappers=1:nokey=1", mp4Path,
+    ], { encoding: "utf8" }).trim());
+    if (!Number.isFinite(duration) || duration < 2) throw new Error("Encoded gameplay clip contains less than two seconds of video");
     rmSync(webmPath, { force: true });
     console.log(`captured gameplay clip (${Math.round(statSync(mp4Path).size / 1024)} KB)`);
     return { path: mp4Path, cleanup: () => rmSync(tempDir, { recursive: true, force: true }) };
