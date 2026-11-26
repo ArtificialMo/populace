@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fbf3e6">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Donate a little spare computer time to help test Populace.">
   <meta property="og:title" content="Populace Contributor">
   <meta property="og:description" content="Give our robot a hand. Donate spare computer time to test the game.">
   <title>Populace Contributor</title>
   <link rel="canonical" href="https://populace.fun/compute/">
   <link rel="icon" href="/compute/robot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/compute/style.css">
+  <link rel="stylesheet" href="/compute/style.css?v=2">
   <script src="/compute/copy.js" defer></script>
 </head>
 <body>
@@ -19,18 +19,18 @@
       <span class="wordmark">Populace Contributor</span>
       <a href="/">Play the game <span aria-hidden="true">↗</span></a>
     </header>
-    <section class="card" aria-labelledby="title">
-      <div class="intro">
-        <h1 id="title">Give our robot<br class="wide"> a hand.</h1>
-        <p>Populace is a game shaped by votes on X. Lend a little spare computer time to test it.</p>
-      </div>
-      <div class="stage"><img src="/compute/robot.svg" width="200" height="220" alt="Populace’s robot mascot"></div>
-      <div class="setup">
-        <p class="next">Paste the prompt into Codex, Claude Code, or Antigravity.</p>
-        <button id="copy" type="button" hidden>Copy setup prompt</button>
-        <details id="setup">
-          <summary>View setup prompt</summary>
-          <textarea id="prompt" rows="10" readonly aria-label="Agent setup prompt">Install Populace Contributor:
+    <section class="card card--contribute" aria-labelledby="title">
+      <div class="contribute">
+        <div class="intro">
+          <h1 id="title">Give our robot a&nbsp;hand.</h1>
+          <p>Players vote on what goes into Populace. You can help us test the game by running a quick browser check on your computer.</p>
+        </div>
+        <div class="setup">
+          <button id="copy" type="button" hidden>Copy setup prompt</button>
+          <p class="next">Paste it into Codex, Claude Code, or Antigravity.</p>
+          <details id="setup">
+            <summary>View setup prompt</summary>
+            <textarea id="prompt" rows="10" readonly aria-label="Agent setup prompt">Install Populace Contributor:
 npm install -g https://populace.fun/compute/populace-contributor-0.4.0.tgz
 populace-contributor setup
 
@@ -38,31 +38,33 @@ Show me how to start:
 populace-contributor start
 
 On macOS or Linux, add --now. Show me how to run for 10 minutes or try one check, how to add an optional public nickname, and how to stop with Ctrl+C.</textarea>
-        </details>
+          </details>
+        </div>
+        <section class="session" aria-labelledby="session-title">
+          <h2 id="session-title">What you’re donating</h2>
+          <dl>
+            <div>
+              <dt><span class="session__icon" aria-hidden="true">◷</span> A bit of computer time</dt>
+              <dd>By default, a session lasts up to 30 minutes and runs one test at a time. You can also run just one test.</dd>
+            </div>
+            <div>
+              <dt><span class="session__icon" aria-hidden="true">ϟ</span> No AI credits for tests</dt>
+              <dd>The tests open Populace in Chromium and check that the game loads and the robot can jump. If you use an AI to set up, that chat uses your usual allowance.</dd>
+            </div>
+            <div>
+              <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
+              <dd>You start each session. Press <kbd>Ctrl+C</kbd> in the terminal to stop.</dd>
+            </div>
+          </dl>
+        </section>
+        <p class="note">No Populace account needed. Public credit is optional.</p>
+        <nav class="links" aria-label="Community">
+          <a href="/compute/credits/">Contributor credits</a>
+          <a href="https://x.com/populace_fun">Updates on X ↗</a>
+        </nav>
+        <span class="sr-only" id="feedback" role="status"></span>
       </div>
-      <section class="session" aria-labelledby="session-title">
-        <h2 id="session-title">What you’re donating</h2>
-        <dl>
-          <div>
-            <dt><span class="session__icon" aria-hidden="true">⏱️</span> 30 minutes by default</dt>
-            <dd>One browser test at a time. Pick a shorter session or try just one test.</dd>
-          </div>
-          <div>
-            <dt><span class="session__icon" aria-hidden="true">⚡</span> No AI model or credits</dt>
-            <dd>Tests use your computer and internet. Chatting with an AI for setup uses your usual allowance.</dd>
-          </div>
-          <div>
-            <dt><span class="session__icon" aria-hidden="true">✋</span> Stop anytime</dt>
-            <dd>You start each session. Press <kbd>Ctrl+C</kbd> in the terminal to stop.</dd>
-          </div>
-        </dl>
-      </section>
-      <p class="note">No Populace account needed. Public credit is optional.</p>
-      <nav class="links" aria-label="Community">
-        <a href="/compute/credits/">Contributor credits</a>
-        <a href="https://x.com/populace_fun">Updates on X ↗</a>
-      </nav>
-      <span class="sr-only" id="feedback" role="status"></span>
+      <div class="stage"><img src="/compute/robot.svg?v=2" width="200" height="220" alt="Populace’s robot mascot"></div>
     </section>
   </main>
 </body>
