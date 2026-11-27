@@ -33,7 +33,7 @@ async function main() {
     return null;
   });
   if (action === "status") {
-    console.log(state ? `Post #${state.version} · ${state.submitted ? "Patch sent to Populace" : Date.now() >= state.leaseUntil ? "Assignment expired" : "Assignment in progress"}` : "No assignment in this clone.");
+    console.log(state ? `Release #${state.version} · ${state.submitted ? "Patch sent to Populace" : Date.now() >= state.leaseUntil ? "Assignment expired" : "Assignment in progress"}` : "No assignment in this clone.");
     return;
   }
   if (action === "start") {

@@ -1,0 +1,39 @@
+name: Queue a Populace coding task
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "One small feature or fix for a contributor to build"
+        type: string
+        required: true
+      version:
+        description: "Release number for the assignment"
+        type: string
+        default: "001"
+
+permissions:
+  contents: read
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - name: Queue the task and wait for a patch
+        env:
+          TASK: ${{ inputs.task }}
+          VERSION: ${{ inputs.version }}
+          QUEUE_REQUEST_KEY: ${{ secrets.QUEUE_REQUEST_KEY }}
+        run: |
+          mkdir -p .cycle/starter
+          printf '%s\n' "$TASK" > .cycle/starter/PLAN_INPUT.md
+          printf '%s\n' '{"stats":{"considered":0,"quarantined":0,"totalLikes":0},"selection":{"features":[],"balance":[],"fixes":[]}}' > .cycle/starter/triage.json
+          node scripts/cycle/contributor-patch.mjs "$VERSION" .cycle/starter/PLAN_INPUT.md ai.patch
+      - name: Check that the patch applies
+        run: git apply --check ai.patch
+      - uses: actions/upload-artifact@v4
+        with: { name: volunteer-patch, path: ai.patch, if-no-files-found: error }
