@@ -1,8 +1,8 @@
 # The autonomous development cycle. Privilege-separated jobs:
 #   gate      (no secrets)            is a new release due?
 #   collect   (X read token)          fetch + triage replies → .cycle/NNN/
-#   develop   (Anthropic key only)    AI implements the plan → patch artifact (no push rights, egress-restricted)
-#   validate  (no secrets)            apply patch, policy guard, tests, build, perf gate → dist artifact, push cycle/NNN
+#   develop   (queue key only)        assign the screened plan and receive a volunteer patch
+#   validate  (no secrets)            apply patch, policy guard, tests, build, perf gate → dist artifact
 #   release   (deploy + X secrets)    trusted scripts only, on the prebuilt dist: archive, deploy, verify, announce
 name: Release cycle
 on:
@@ -16,6 +16,10 @@ on:
         default: true
       force:
         description: "Ignore the voting window"
+        type: boolean
+        default: false
+      publish:
+        description: "Publish the validated volunteer patch"
         type: boolean
         default: false
 concurrency:
@@ -49,7 +53,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
-      - run: node scripts/cycle/collect.ts --version ${{ needs.gate.outputs.next }}
+      - run: node scripts/cycle/collect.ts ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--live' || '' }} --version ${{ needs.gate.outputs.next }}
         env:
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
       - uses: actions/upload-artifact@v4
@@ -57,76 +61,32 @@ jobs:
 
   develop:
     needs: [gate, collect]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    permissions:
-      contents: read
     steps:
-      - uses: step-security/harden-runner@v2
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            api.anthropic.com:443
-            statsig.anthropic.com:443
-            registry.npmjs.org:443
-            github.com:443
-            api.github.com:443
-            objects.githubusercontent.com:443
-            playwright.download.prss.microsoft.com:443
-            cdn.playwright.dev:443
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v4
         with: { name: cycle-input, path: .cycle/ }
       - uses: actions/setup-node@v4
-        with: { node-version-file: .nvmrc, cache: npm }
-      - run: npm ci && npx playwright install --with-deps chromium
-      - id: prompt
-        run: |
-          {
-            echo 'text<<__PROMPT__'
-            sed "s/{{NNN}}/${{ needs.gate.outputs.next }}/g" scripts/cycle/prompts/develop.md | sed "s/{{NNN3}}/$(printf %03d ${{ needs.gate.outputs.next }})/g"
-            echo '__PROMPT__'
-          } >> "$GITHUB_OUTPUT"
-      - uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          prompt: ${{ steps.prompt.outputs.text }}
-          claude_args: >-
-            --max-turns 250
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm run *),Bash(npx tsc *),Bash(npx vitest *),Bash(npx playwright test *),Bash(node scripts/dev/*),Bash(node scripts/bench/*),Bash(git status*),Bash(git diff*),Bash(ls *),Bash(cat *)"
-            --disallowedTools "WebFetch,WebSearch"
-      - name: Stop for an unresolved voting tie
-        id: tie
-        run: |
-          N=$(printf %03d ${{ needs.gate.outputs.next }})
-          if test -s ".cycle/$N/tie-conflict.md"; then
-            echo "::error::Equally liked proposals conflict. Resolve the tie with an X poll before releasing."
-            exit 1
-          fi
+        with: { node-version-file: .nvmrc }
+      - name: Assign the screened brief and wait for a volunteer patch
+        env:
+          QUEUE_REQUEST_KEY: ${{ secrets.QUEUE_REQUEST_KEY }}
+          VERSION: ${{ needs.gate.outputs.next }}
+        run: node scripts/cycle/contributor-patch.mjs "$VERSION" ".cycle/$VERSION/PLAN_INPUT.md" ai.patch
       - uses: actions/upload-artifact@v4
-        if: failure() && steps.tie.outcome == 'failure'
-        with:
-          name: conflicting-proposals
-          path: .cycle/*/tie-conflict.md
-          include-hidden-files: true
-      - name: Export patch (this job cannot push)
-        run: |
-          git add -A src public tests releases index.html bench/baseline.json docs/devlog || true
-          git -c user.name="populace-ai" -c user.email="ai@users.noreply.github.com" commit -m "AI development for #$(printf %03d ${{ needs.gate.outputs.next }})" || true
-          git format-patch -1 HEAD --stdout > ai.patch
-      - uses: actions/upload-artifact@v4
-        with: { name: ai-patch, path: ai.patch }
+        with: { name: ai-patch, path: ai.patch, if-no-files-found: error }
 
   validate:
     needs: [gate, develop]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/download-artifact@v4
         with: { name: cycle-input, path: .cycle/ }
       - uses: actions/download-artifact@v4
@@ -135,7 +95,9 @@ jobs:
         run: |
           N=$(printf %03d ${{ needs.gate.outputs.next }})
           git switch -c "cycle/$N"
-          git -c user.name="populace-ai" -c user.email="ai@users.noreply.github.com" am ai.patch
+          git apply --index ai.patch
+          git -c user.name="populace-contributor" -c user.email="contributor@users.noreply.github.com" commit -m "Volunteer patch for #$N"
+          git diff --name-only HEAD^ HEAD | grep -Fx "releases/$N.json"
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       # The guard runs from a TRUSTED worktree of main and inspects the candidate branch.
@@ -152,7 +114,6 @@ jobs:
       - name: Install FFmpeg for gameplay capture
         run: if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install --yes ffmpeg; fi
       - run: node scripts/release/gameplay-video.ts --out release-media/gameplay.mp4
-      - run: git push origin "cycle/$(printf %03d ${{ needs.gate.outputs.next }})"
       - uses: actions/upload-artifact@v4
         with: { name: dist, path: dist/ }
       - uses: actions/upload-artifact@v4
@@ -160,6 +121,7 @@ jobs:
 
   release:
     needs: [gate, validate]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && !inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Configure required reviewers on this environment for a human approval gate.
@@ -176,14 +138,17 @@ jobs:
       - run: npm ci && npx playwright install --with-deps chromium
       # Re-check with the trusted guard (this checkout is main), then fast-forward.
       # No code from the branch is executed in this job: dist/ was built by the unprivileged validate job.
-      - name: Trusted guard + fast-forward main
+      - uses: actions/download-artifact@v4
+        with: { name: ai-patch }
+      - name: Reapply the validated patch and run the trusted guard
         run: |
           N=$(printf %03d ${{ needs.gate.outputs.next }})
-          git fetch origin "cycle/$N"
-          git worktree add /tmp/candidate "origin/cycle/$N"
+          git worktree add --detach /tmp/candidate HEAD
+          git -C /tmp/candidate apply --index "$PWD/ai.patch"
+          git -C /tmp/candidate -c user.name="populace-contributor" -c user.email="contributor@users.noreply.github.com" commit -m "Volunteer patch for #$N"
           mkdir -p /tmp/candidate/.cycle && cp -r .cycle/. /tmp/candidate/.cycle/ 2>/dev/null || true
           node scripts/guard/policy.ts --repo /tmp/candidate --base origin/main
-          git merge --ff-only "origin/cycle/$N"
+          git merge --ff-only "$(git -C /tmp/candidate rev-parse HEAD)"
       - uses: actions/download-artifact@v4
         with: { name: dist, path: dist/ }
       - uses: actions/download-artifact@v4

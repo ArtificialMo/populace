@@ -16,10 +16,13 @@ import { fetchReplies, type XReply } from "../lib/x.ts";
 import { planInput, rank, screen, select } from "./triage-lib.ts";
 
 const { values } = parseArgs({
-  options: { fixture: { type: "string" }, "dry-run": { type: "boolean", default: false }, version: { type: "string" } },
+  options: { fixture: { type: "string" }, "dry-run": { type: "boolean", default: false }, live: { type: "boolean", default: false }, version: { type: "string" } },
 });
 const cfg = loadConfig();
-const dry = isDryRun() || values["dry-run"] || cfg.dryRun;
+const dry = isDryRun() || values["dry-run"] || (!values.live && cfg.dryRun);
+if (values.live && (dry || values.fixture || !process.env.X_BEARER_TOKEN)) {
+  throw new Error("Live collection requires an X read token and no dry-run or fixture override.");
+}
 const latest = latestPublished();
 const next = Number(values.version ?? (latest?.version ?? 0) + 1);
 const dir = join(ROOT, ".cycle", pad(next));
@@ -49,6 +52,9 @@ writeFileSync(
   JSON.stringify({ version: next, stats, selection: sel, proposals, quarantined: quarantined.map((c) => ({ id: c.id, author: c.author, flags: c.flags })) }, null, 2),
 );
 writeFileSync(join(dir, "PLAN_INPUT.md"), planInput(next, sel, stats));
+if (values.live && !sel.features.length && !sel.balance.length && !sel.fixes.length) {
+  throw new Error("No eligible community suggestions. No coding job was queued.");
+}
 console.log(`triaged ${stats.considered} replies → ${sel.features.length} features, ${sel.balance.length} balance, ${sel.fixes.length} bugs; ${stats.quarantined} quarantined`);
 for (const q of quarantined) console.log(`  quarantined ${q.id} @${q.author}: ${q.flags.join(", ")}`);
 console.log(`→ ${join(dir, "PLAN_INPUT.md")}`);

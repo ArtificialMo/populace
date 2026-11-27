@@ -295,7 +295,7 @@ function buildPanel() {
     h("h3", "tt__name", "Play the updates"),
     h("p", "", "AI agents build features from the winning ideas. You can replay any published version from History."),
     h("h3", "tt__name", "Help build the game"),
-    h("p", "", "We’re working on a way for your coding agent to help build features. You can try standby with browser checks today."),
+    h("p", "", "Give your coding agent a Populace task and help build the next update."),
     seeCompute,
   );
   const foot = h("footer", "tt__foot", brand.motto);

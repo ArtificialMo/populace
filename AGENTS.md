@@ -58,7 +58,7 @@ Privilege separation in `.github/workflows/cycle.yml`:
 |---|---|---|
 | gate | none | no |
 | collect | X read token | no |
-| develop | Anthropic API key only; egress-restricted; cannot push | yes (the agent) |
+| develop | coding queue key | no (receives a volunteer patch) |
 | validate | none | yes (tests, build) |
 | release | Cloudflare, R2, X write | **no**: trusted scripts on prebuilt `dist/` |
 
@@ -159,7 +159,7 @@ Test hooks (always available): `window.__game` exposes `controller`, `camera`,
 2. `scripts/cycle/collect.ts`: fetch replies → sanitise → screen (injection,
    unsafe content, IP risk, spam, new accounts) → cluster duplicates → rank by
    weighted likes → `PLAN_INPUT.md`.
-3. Develop (you): plan, implement, test, inspect visually, write `releases/NNN.json`
+3. Develop (the contributor’s coding agent): plan, implement, test, inspect visually, write `releases/NNN.json`
    (status `draft`) and `docs/devlog/NNN.md`. Prompt: `scripts/cycle/prompts/develop.md`.
 4. Validate: trusted policy guard, typecheck, unit, build, e2e, bench, OG image.
 5. Release: archive to R2 (immutable) → assemble → preview deploy + verify →
