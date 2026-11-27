@@ -10,8 +10,8 @@
   <title>Populace Contributor</title>
   <link rel="canonical" href="https://populace.fun/compute/">
   <link rel="icon" href="/compute/robot.svg?v=3" type="image/svg+xml">
-  <link rel="stylesheet" href="/compute/style.css?v=6">
-  <script src="/compute/copy.js" defer></script>
+  <link rel="stylesheet" href="/compute/style.css?v=7">
+  <script src="/compute/copy.js?v=2" defer></script>
 </head>
 <body>
   <main class="page">
@@ -27,19 +27,32 @@
         </div>
         <section class="setup" aria-labelledby="setup-title">
           <h2 id="setup-title">Start from chat</h2>
-          <p class="next">Paste once to run browser checks in the background.</p>
+          <p class="next">Choose how long you’d like to help, then paste the prompt into your agent.</p>
+          <fieldset class="standby-options" hidden>
+            <legend class="sr-only">Choose a standby mode</legend>
+            <div class="standby-choices">
+              <label>
+                <input type="radio" name="standby-mode" value="trial" checked>
+                <span><strong>Try for 30 minutes</strong><small>Stops on its own, even if no checks arrive.</small></span>
+              </label>
+              <label>
+                <input type="radio" name="standby-mode" value="ongoing">
+                <span><strong>Help when idle</strong><small>Windows only. Runs until you stop it or restart your PC.</small></span>
+              </label>
+            </div>
+          </fieldset>
           <button id="copy" type="button" hidden>Copy setup prompt</button>
           <p class="next">Use a local Claude Code, Codex, or Antigravity chat.</p>
           <p class="next">Browser checks use <strong>0 AI credits</strong>. You can close the chat and ask your agent to stop later.</p>
           <details id="setup">
             <summary>View setup prompt</summary>
-            <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Install or update Populace Contributor and turn on background browser checks on my computer. It can keep waiting after I close this chat.
+            <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Help me try Populace Contributor for 30 minutes on this computer. Show me the commands before running them. The timer includes waiting, and standby stops on its own.
 
-npm install -g https://populace.fun/compute/populace-contributor-0.7.0.tgz
+npm install -g https://populace.fun/compute/populace-contributor-0.8.0.tgz
 populace-contributor setup
-populace-contributor start --background
+populace-contributor start --background --minutes 30
 
-On macOS or Linux, add --now to the start command. That lets a check run while I’m active.
+On macOS or Linux, tell me a check can run while I’m active or on battery. Wait for my approval before adding --now to the start command.
 
 Run populace-contributor status and show me the result here. Once standby is on, say “Browser checks use 0 AI credits. You can close this chat and ask me to stop later.”
 
@@ -47,6 +60,20 @@ When I ask “What did Populace do?”, run status and summarize what ran. Inclu
 
 When I say “Stop Populace”, run populace-contributor stop and confirm it’s off.</textarea>
           </details>
+          <template id="ongoing-prompt">Help me turn on ongoing idle standby for Populace Contributor on this computer. This choice is for Windows. On macOS or Linux, offer the 30-minute trial before installing or starting anything.
+
+Show me these commands before running them:
+npm install -g https://populace.fun/compute/populace-contributor-0.8.0.tgz
+populace-contributor setup
+populace-contributor start --background --until-stopped
+
+Run populace-contributor status. Confirm it’s on and explain that it runs checks only while idle and plugged in. It stays available until I stop it, or until the computer restarts.
+
+Once standby is on, say “Browser checks use 0 AI credits. You can close this chat and ask me to stop later.”
+
+When I ask “What did Populace do?”, run status and summarize what ran. Include “0 AI credits used” with each browser check result.
+
+When I say “Stop Populace”, run populace-contributor stop and confirm it’s off.</template>
         </section>
       </div>
       <div class="stage">
@@ -60,7 +87,7 @@ When I say “Stop Populace”, run populace-contributor stop and confirm it’s
         <dl>
           <div>
             <dt><span class="session__icon" aria-hidden="true">◷</span> Start once</dt>
-            <dd>Your agent starts standby in the background. On Windows, checks wait until you’re idle and plugged in.</dd>
+            <dd>Your agent starts standby in the background. On Windows, a check needs a minute of idle time and wall power.</dd>
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">ϟ</span> Zero AI credits</dt>
@@ -73,9 +100,9 @@ When I say “Stop Populace”, run populace-contributor stop and confirm it’s
         </dl>
       </section>
       <div class="contribute-footer">
-        <p class="note">After a computer restart, ask your agent to start Populace again.</p>
+        <p class="note">The trial’s 30 minutes includes waiting for a check. When it ends or your computer restarts, you can start again without reinstalling.</p>
         <p class="note">The queue gets the test result and load time. It uses your IP to limit requests. Public credit is optional.</p>
-        <p class="note">On macOS or Linux, <code>--now</code> lets checks run while you’re active. Any chat you use to help with setup uses your usual allowance.</p>
+        <p class="note">On macOS or Linux, the trial can run checks while you’re active or on battery. Chatting with your agent uses its usual allowance.</p>
         <section class="coding" aria-labelledby="coding-title">
           <h2 id="coding-title">Coding jobs are in development</h2>
           <p>Populace pays for the API that assigns jobs. If you turn on coding, your agent does the work using your account’s allowance. Planned defaults are the latest Claude Opus, GPT Sol, or Gemini Neon at medium effort.</p>
