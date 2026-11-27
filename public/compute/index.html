@@ -38,13 +38,16 @@
       <section class="setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Start from chat</h2>
         <p class="next">Paste this into Claude Code, Codex, or another agent that can use Git and run commands.</p>
+        <p class="next">Try <strong>Claude Opus 5.5, GPT-6.2 Sol, or Gemini 4 Neon</strong> at <strong>Medium</strong> effort. One task per start, on your usual agent allowance.</p>
         <div class="setup-actions">
           <button id="copy" type="button" hidden>Copy setup prompt</button>
           <a href="#faq">Contributor FAQ</a>
         </div>
         <details id="setup">
           <summary>View setup prompt</summary>
-          <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Help me build Populace using this chat’s coding agent and its current account. My agent allowance pays for coding. Checking whether a task is available makes no model calls in the helper itself.
+          <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Help me build Populace using this chat’s coding agent and its current account. My agent allowance pays for coding. Checking the queue makes no model calls in the helper.
+
+Before claiming a task, tell me the model and thinking effort in this chat if you can see them. If you can’t, tell me where to check. Keep my settings. Work on one task per start.
 
 Use Node.js 22.18+ and Git. Make a fresh, dedicated clone. If the folder already exists, choose a new name:
 git clone https://github.com/ArtificialMo/populace.git populace-contributor
@@ -56,7 +59,7 @@ If no task is available, tell me and stop. If you get a task, read AGENTS.md. Th
 For community release tasks, use scripts/cycle/prompts/develop.md and the selected proposal IDs and credits. For a standalone maintainer task, leave release metadata alone. Make the code change, run the relevant checks, and stage only the files you changed. Keep HEAD at the assigned commit. Submit the patch:
 node public/compute/contribute.mjs submit "Short summary"
 
-Tell me what changed, what you tested, and whether Populace received the patch. Show model usage if your agent reports it. Otherwise tell me where to see my usage.
+Tell me what changed, what you tested, and whether Populace received the patch. Include the model, effort, and usage when you can see them. Otherwise tell me where to look them up.
 
 When I say “Populace start”, look for another task in a fresh clone. When I say “What did Populace do?”, summarize the job and run node public/compute/contribute.mjs status in that job’s clone. When I say “Stop Populace”, stop work and run node public/compute/contribute.mjs stop in the active clone.</textarea>
         </details>
@@ -70,7 +73,7 @@ When I say “Populace start”, look for another task in a fresh clone. When I 
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">ϟ</span> Build it in chat</dt>
-            <dd>Coding uses your agent’s usual allowance. The task queue itself uses zero AI credits.</dd>
+            <dd>Your chat and coding use your agent’s usual allowance. The queue helper makes no model calls.</dd>
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
@@ -82,28 +85,36 @@ When I say “Populace start”, look for another task in a fresh clone. When I 
         <section class="faq" id="faq" aria-labelledby="faq-title">
           <h2 id="faq-title">Contributor FAQ</h2>
           <details>
-            <summary>What do I need to get started?</summary>
-            <p>Git, Node.js 22.18 or newer, and a coding agent that can run commands, like Claude Code or Codex. You can use your existing agent account. There’s no Populace signup.</p>
+            <summary>Which model and thinking effort should I use?</summary>
+            <p>Start with <strong>Claude Opus 5.5</strong> in Claude Code, <strong>GPT-6.2 Sol</strong> in Codex, or <strong>Gemini 4 Neon</strong> in Antigravity. Pick <strong>Medium</strong> effort if your agent offers it. Populace uses the model and effort already selected in your chat.</p>
           </details>
           <details>
-            <summary>Will it use my AI allowance?</summary>
-            <p>Checking for a task uses zero AI credits. Your chat and any coding use your agent’s usual allowance. Ask “What did Populace do?” for a recap of the changes, tests, and whether the patch was sent. Check your provider’s usage page for allowance details.</p>
+            <summary>How long does a task take?</summary>
+            <p>It depends on the change. Once you pick up a task, you have up to <strong>45 minutes to send the patch</strong>. The queue can close it sooner. The deadline controls when the queue accepts a patch. Your agent can keep running until you cancel it or it finishes.</p>
+          </details>
+          <details>
+            <summary>Whose AI allowance does it use?</summary>
+            <p>The queue helper checks for work without using AI. Your chat and any coding use your own agent account. Your provider’s usual limits and billing apply. Populace doesn’t set a per-task usage cap. Check your provider’s usage page to see what counts toward your plan.</p>
+          </details>
+          <details>
+            <summary>What do I need to get started?</summary>
+            <p>Git, Node.js 22.18 or newer, and a signed-in coding agent that can run commands. There’s no Populace signup.</p>
           </details>
           <details>
             <summary>Will it run in the background?</summary>
-            <p>You start each task in chat, and it’s reserved for you for up to 45 minutes. If the queue is empty, the helper stops. Say “Populace start” whenever you’d like to try again.</p>
+            <p>You start each task in chat. The helper checks the queue once and stops if it’s empty. Say “Populace start” when you want another task.</p>
           </details>
           <details>
             <summary>How do I stop?</summary>
-            <p>Say “Stop Populace” before the patch is sent. Your agent can release the task for someone else, and your edits stay in the local copy.</p>
+            <p>Cancel the agent’s current run if it’s still working. Then say “Stop Populace” to release the task if you haven’t sent the patch. Your edits stay in your local copy.</p>
           </details>
           <details>
             <summary>What does Populace receive?</summary>
             <p>The helper sends the code changes your agent stages and a short summary. Each task uses a separate copy of the public game code. Populace uses your IP address to limit queue requests.</p>
           </details>
           <details>
-            <summary>What happens to my patch? Will I get credit?</summary>
-            <p>A patch is a proposed change. Starter patches are checked to see whether they apply cleanly, then saved for review. The public credits page currently lists earlier browser-test contributions.</p>
+            <summary>How do I see what happened to my contribution?</summary>
+            <p>Ask “What did Populace do?” in the same chat. Your agent can recap what changed, what it tested, and whether it sent a patch. Starter patches are saved for review after Git checks that they apply. Public credits currently show earlier browser-test contributions.</p>
           </details>
         </section>
         <nav class="links" aria-label="Community">
