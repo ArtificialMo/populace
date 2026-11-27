@@ -10,7 +10,7 @@
   <title>Populace Contributor</title>
   <link rel="canonical" href="https://populace.fun/compute/">
   <link rel="icon" href="/compute/robot.svg?v=5" type="image/svg+xml">
-  <link rel="stylesheet" href="/compute/style.css?v=8">
+  <link rel="stylesheet" href="/compute/style.css?v=9">
   <script src="/compute/copy.js?v=3" defer></script>
   <script src="/compute/mascot.js" defer></script>
 </head>
@@ -21,18 +21,30 @@
       <a href="/">Play the game <span aria-hidden="true">↗</span></a>
     </header>
     <section class="card card--contribute" aria-labelledby="title">
-      <div class="contribute">
+      <div class="contribute-hero">
         <div class="intro">
           <h1 id="title">Give our robot a&nbsp;hand.</h1>
           <p>Players vote on what goes into Populace. Your coding agent helps build it.</p>
         </div>
-        <section class="setup" aria-labelledby="setup-title">
-          <h2 id="setup-title">Start from chat</h2>
-          <p class="next">Paste this into Claude Code, Codex, or another agent that can use Git and run commands. <a href="#faq">Contributor FAQ</a></p>
+        <div class="stage">
+          <svg width="200" height="220" viewBox="0 0 200 220" role="img" aria-label="Populace’s robot mascot">
+            <use href="/compute/robot.svg?v=5#body"></use>
+            <g class="stage__gaze">
+              <use class="stage__eyes" href="/compute/robot.svg?v=5#eyes"></use>
+            </g>
+          </svg>
+        </div>
+      </div>
+      <section class="setup" aria-labelledby="setup-title">
+        <h2 id="setup-title">Start from chat</h2>
+        <p class="next">Paste this into Claude Code, Codex, or another agent that can use Git and run commands.</p>
+        <div class="setup-actions">
           <button id="copy" type="button" hidden>Copy setup prompt</button>
-          <details id="setup">
-            <summary>View setup prompt</summary>
-            <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Help me build Populace using this chat’s coding agent and its current account. My agent allowance pays for coding. Checking whether a task is available makes no model calls in the helper itself.
+          <a href="#faq">Contributor FAQ</a>
+        </div>
+        <details id="setup">
+          <summary>View setup prompt</summary>
+          <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Help me build Populace using this chat’s coding agent and its current account. My agent allowance pays for coding. Checking whether a task is available makes no model calls in the helper itself.
 
 Use Node.js 22.18+ and Git. Make a fresh, dedicated clone. If the folder already exists, choose a new name:
 git clone https://github.com/ArtificialMo/populace.git populace-contributor
@@ -47,17 +59,8 @@ node public/compute/contribute.mjs submit "Short summary"
 Tell me what changed, what you tested, and whether Populace received the patch. Show model usage if your agent reports it. Otherwise tell me where to see my usage.
 
 When I say “Populace start”, look for another task in a fresh clone. When I say “What did Populace do?”, summarize the job and run node public/compute/contribute.mjs status in that job’s clone. When I say “Stop Populace”, stop work and run node public/compute/contribute.mjs stop in the active clone.</textarea>
-          </details>
-        </section>
-      </div>
-      <div class="stage">
-        <svg width="200" height="220" viewBox="0 0 200 220" role="img" aria-label="Populace’s robot mascot">
-          <use href="/compute/robot.svg?v=5#body"></use>
-          <g class="stage__gaze">
-            <use class="stage__eyes" href="/compute/robot.svg?v=5#eyes"></use>
-          </g>
-        </svg>
-      </div>
+        </details>
+      </section>
       <section class="session" aria-labelledby="session-title">
         <h2 id="session-title">How it works</h2>
         <dl>
