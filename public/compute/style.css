@@ -107,6 +107,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
 .coding summary { width: fit-content; margin-top: .45rem; font-weight: 750; cursor: pointer; }
 .coding samp { display: block; width: fit-content; margin-top: .45rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .55rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note { margin: .45rem 0 0; }
+.next a { color: var(--ink); text-underline-offset: .2em; }
+.faq { margin-top: .5rem; scroll-margin-top: 1rem; }
+.faq h2 { margin: 0 0 .3rem; font-size: 1.15rem; letter-spacing: -.02em; }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { padding: .65rem 0; font-weight: 700; cursor: pointer; }
+.faq summary::marker { color: var(--coral); }
+.faq p { max-width: 65ch; margin: 0 0 .8rem; color: var(--muted); font-size: .9rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .links { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: .8rem; font-size: .85rem; }
 .links a, .credit-list a { color: var(--ink); text-underline-offset: .2em; }
