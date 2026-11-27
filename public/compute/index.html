@@ -30,6 +30,7 @@
           <p class="next">Paste once to run browser checks in the background.</p>
           <button id="copy" type="button" hidden>Copy setup prompt</button>
           <p class="next">Use a local Claude Code, Codex, or Antigravity chat.</p>
+          <p class="next">Browser checks use <strong>0 AI credits</strong>. You can close the chat and ask your agent to stop later.</p>
           <details id="setup">
             <summary>View setup prompt</summary>
             <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Install or update Populace Contributor and turn on background browser checks on my computer. It can keep waiting after I close this chat.
@@ -40,7 +41,9 @@ populace-contributor start --background
 
 On macOS or Linux, add --now to the start command. That lets a check run while I’m active.
 
-Run populace-contributor status and show me the result here. When I ask “What did Populace do?”, run status again and summarize any checks.
+Run populace-contributor status and show me the result here. Once standby is on, say “Browser checks use 0 AI credits. You can close this chat and ask me to stop later.”
+
+When I ask “What did Populace do?”, run status and summarize what ran. Include “0 AI credits used” with each browser check result.
 
 When I say “Stop Populace”, run populace-contributor stop and confirm it’s off.</textarea>
           </details>
@@ -61,15 +64,16 @@ When I say “Stop Populace”, run populace-contributor stop and confirm it’s
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">ϟ</span> Zero AI credits</dt>
-            <dd>Waiting and checking use zero AI credits. Ask “What did Populace do?” to see recent checks and results in chat.</dd>
+            <dd>Ask “What did Populace do?” to see recent checks and their results in chat.</dd>
           </div>
           <div>
             <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
-            <dd>Say “Stop Populace” in chat. Standby keeps running if you close the chat and starts again only when you ask.</dd>
+            <dd>Say “Stop Populace” in chat. In a new chat, ask your local agent to run <code>populace-contributor stop</code>.</dd>
           </div>
         </dl>
       </section>
       <div class="contribute-footer">
+        <p class="note">After a computer restart, ask your agent to start Populace again.</p>
         <p class="note">The queue gets the test result and load time. It uses your IP to limit requests. Public credit is optional.</p>
         <p class="note">On macOS or Linux, <code>--now</code> lets checks run while you’re active. Any chat you use to help with setup uses your usual allowance.</p>
         <section class="coding" aria-labelledby="coding-title">
