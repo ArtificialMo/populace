@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Contributor credits · Populace</title>
-  <link rel="icon" href="/compute/robot.svg" type="image/svg+xml">
+  <link rel="icon" href="/compute/robot.svg?v=5" type="image/svg+xml">
   <link rel="stylesheet" href="/compute/style.css?v=2">
   <script type="module" src="/compute/credits.js"></script>
+  <script src="/compute/mascot.js" defer></script>
 </head>
 <body>
   <main class="page">
@@ -19,7 +20,14 @@
         <h1 id="title">Thanks for pitching in.</h1>
         <p>Volunteers who shared spare computer time to test Populace.</p>
       </div>
-      <div class="stage"><img src="/compute/robot.svg" width="200" height="220" alt="Populace’s robot mascot"></div>
+      <div class="stage">
+        <svg width="200" height="220" viewBox="0 0 200 220" role="img" aria-label="Populace’s robot mascot">
+          <use href="/compute/robot.svg?v=5#body"></use>
+          <g class="stage__gaze">
+            <use class="stage__eyes" href="/compute/robot.svg?v=5#eyes"></use>
+          </g>
+        </svg>
+      </div>
       <div class="credit-list">
         <p id="status" role="status">Loading credits…</p>
         <ul id="contributors" aria-label="Contributors"></ul>
