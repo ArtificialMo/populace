@@ -34,16 +34,10 @@ async function showCredits() {
   }
 }
 
-function revealFaq() {
-  if (location.hash === "#faq") details.open = true;
-}
-
 details.addEventListener("toggle", () => {
   if (!details.open) return;
   refreshClaims();
   if (!creditsLoaded) showCredits();
 });
-revealFaq();
-window.addEventListener("hashchange", revealFaq);
 setInterval(refreshClaims, 30_000);
 document.addEventListener("visibilitychange", refreshClaims);
