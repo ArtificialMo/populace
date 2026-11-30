@@ -1,0 +1,42 @@
+name: Launch tweet (#001)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cycle
+  cancel-in-progress: false
+
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci && npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Install FFmpeg
+        run: if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install --yes ffmpeg; fi
+      - run: node scripts/release/gameplay-video.ts --announcement --out release-media/announcement.mp4
+      - run: node scripts/release/launch-tweet.ts --video release-media/announcement.mp4
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+      - name: Commit launch metadata
+        run: |
+          git add releases/001.json
+          git -c user.name="populace-release" -c user.email="release@users.noreply.github.com" commit -m "Record Post #001 launch tweet"
+          git pull --rebase origin main
+          git push origin HEAD:main

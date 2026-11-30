@@ -4,7 +4,6 @@
  * gap between releases has elapsed. No secrets required.
  */
 import { appendFileSync } from "node:fs";
-import { brand } from "../../src/config/brand.ts";
 import { loadConfig } from "../lib/config.ts";
 import { latestPublished, listReleases, pad } from "../lib/releases.ts";
 
@@ -21,20 +20,6 @@ else {
   const need = Math.max(cfg.votingPeriodHours, cfg.minHoursBetweenReleases);
   due = force || ageH >= need;
   reason = due ? `voting for #${pad(latest.version)} closed (${ageH.toFixed(1)}h ≥ ${need}h)${force ? " [forced]" : ""}` : `voting open: ${(need - ageH).toFixed(1)}h remaining`;
-  if (due && !force) {
-    try {
-      const res = await fetch(`${brand.siteUrl.replace(/\/$/, "")}/v1/coding/status`, { signal: AbortSignal.timeout(8_000) });
-      if (res.ok) {
-        const q = (await res.json()) as { waiting?: number; busy?: number };
-        if ((q.waiting ?? 0) > 0 || (q.busy ?? 0) > 0) {
-          due = false;
-          reason = `coding assignment already active (${q.waiting ?? 0} waiting, ${q.busy ?? 0} in progress)`;
-        }
-      }
-    } catch {
-      /* proceed if status check is temporarily unreachable */
-    }
-  }
   if (due && drafts.length) reason += `; note: existing draft #${pad(drafts[0]!.version)} will be replaced`;
 }
 const next = (latest?.version ?? 0) + 1;
