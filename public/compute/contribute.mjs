@@ -1,27 +1,68 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
 const site = "https://populace.fun/v1/coding/";
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 512_000, windowsHide: true }).replace(/\r?\n$/, "");
 const [action, ...args] = process.argv.slice(2);
 const uuid = /^[a-f0-9-]{36}$/;
-async function queue(path, method = "GET", data) {
-  const response = await fetch(site + path, { method, redirect: "error", signal: AbortSignal.timeout(15_000),
+async function queue(path, method = "GET", data, timeout = 15_000) {
+  const response = await fetch(site + path, { method, redirect: "error", signal: AbortSignal.timeout(timeout),
     headers: data && { "Content-Type": "application/json" }, body: data && JSON.stringify(data) });
   if (!response.ok) throw new Error(`Populace queue returned HTTP ${response.status}.`);
   return response.json();
 }
 
+async function waitForAssignment() {
+  const ongoing = args[0] === "--ongoing" && args.length === 1;
+  const minutes = !args.length ? 30 : args[0] === "--minutes" && args.length === 2 ? Number(args[1]) : NaN;
+  if (!ongoing && (!Number.isInteger(minutes) || minutes < 1 || minutes > 30)) {
+    throw new Error("Use standby, standby --minutes 1–30, or standby --ongoing.");
+  }
+  const end = ongoing ? Infinity : Date.now() + minutes * 60_000;
+  const path = `standby/${randomUUID()}`;
+  const session = new AbortController();
+  const stop = () => session.abort();
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+  signals.forEach(signal => process.on(signal, stop));
+  try {
+    let connected = false;
+    while (Date.now() < end && !session.signal.aborted) {
+      const job = await queue(path, "POST").catch(() => null);
+      if (job?.lease) {
+        if (session.signal.aborted || Date.now() >= end) {
+          await queue(`release/${job.lease}`, "POST", undefined, 2_000).catch(() => {});
+          break;
+        }
+        return job;
+      }
+      if (Boolean(job) !== connected) {
+        connected = Boolean(job);
+        console.log(connected ? `Online and waiting ${ongoing ? "until stopped" : `until ${new Date(end).toISOString()}`}.` : "Queue connection lost. Retrying.");
+      }
+      await wait(Math.max(0, Math.min(20_000, end - Date.now())), undefined, { signal: session.signal }).catch(error => {
+        if (!session.signal.aborted) throw error;
+      });
+    }
+    console.log(session.signal.aborted ? "Standby stopped." : "Standby ended. Add another 30 minutes, keep going until stopped, or finish here?");
+    return null;
+  } finally {
+    signals.forEach(signal => process.off(signal, stop));
+    await queue(path, "DELETE", undefined, 2_000).catch(() => {});
+  }
+}
+
 async function main() {
   if (action === "queue") {
-    const { waiting, busy } = await queue("status");
-    console.log(`${waiting} available · ${busy} in progress`);
+    const { waiting, busy, online } = await queue("status");
+    console.log(`${waiting} available · ${busy} in progress · ${online ?? 0} on standby`);
     return;
   }
-  if (!["start", "status", "stop", "submit"].includes(action)) {
-    console.log("Populace Contributor · start, status, stop, submit, queue");
+  if (!["start", "standby", "status", "stop", "submit"].includes(action)) {
+    console.log("Populace Contributor · start, standby, status, stop, submit, queue");
     return;
   }
   const origin = git("remote", "get-url", "origin");
@@ -37,10 +78,11 @@ async function main() {
     console.log(state ? `Release #${state.version} · ${state.submitted ? "Patch sent to Populace" : Date.now() >= state.leaseUntil ? "Assignment expired" : "Assignment in progress"}` : "No assignment in this clone.");
     return;
   }
-  if (action === "start") {
+  if (action === "start" || action === "standby") {
     if (state && !state.submitted && Date.now() < state.leaseUntil) throw new Error("An assignment is already active. Use status or stop.");
     if (git("status", "--porcelain")) throw new Error("Start in a clean, dedicated checkout.");
-    const job = await queue("claim", "POST");
+    const job = action === "standby" ? await waitForAssignment() : await queue("claim", "POST");
+    if (job === null) return;
     if (!job.lease) {
       console.log("No coding job is available. Ask to start again later.");
       return;

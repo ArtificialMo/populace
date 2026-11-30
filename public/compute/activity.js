@@ -1,5 +1,6 @@
 const claimed = document.querySelector("#claimed-count");
 const credited = document.querySelector("#credited-count");
+const online = document.querySelector("#online-count");
 const details = document.querySelector(".contributor-details");
 let creditsLoaded = false;
 
@@ -10,12 +11,14 @@ async function readCounter(path) {
 }
 
 async function refreshClaims() {
-  if (document.hidden || !details.open) return;
+  if (document.hidden) return;
   try {
-    const { busy } = await readCounter("/v1/coding/status");
+    const { busy, online: standby } = await readCounter("/v1/coding/status");
     claimed.textContent = Number.isSafeInteger(busy) ? busy.toLocaleString() : "—";
+    online.textContent = Number.isSafeInteger(standby) ? standby.toLocaleString() : "—";
   } catch {
     claimed.textContent = "—";
+    online.textContent = "—";
   }
 }
 
@@ -39,5 +42,6 @@ details.addEventListener("toggle", () => {
   refreshClaims();
   if (!creditsLoaded) showCredits();
 });
+refreshClaims();
 setInterval(refreshClaims, 30_000);
 document.addEventListener("visibilitychange", refreshClaims);
