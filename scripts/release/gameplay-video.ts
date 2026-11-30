@@ -15,13 +15,19 @@ const HEIGHT = 720;
 const FPS = 60;
 const SECONDS = 12;
 
-const steps: ScriptStep[] = [
-  { t: 2, moveY: 1 },
-  { t: 2, moveY: 1, sprint: 1, lookYaw: 0.22 },
-  { t: 2, moveY: 1, sprint: 1, jump: true },
-  { t: 2, moveY: 1, lookYaw: -0.45 },
-  { t: 2, moveY: 1, sprint: 1, jump: true },
-  { t: 3, moveY: 1, lookYaw: 0.4 },
+const fallbackSteps: ScriptStep[] = [
+  { t: 1.4, moveY: 1 },
+  { t: 1.2, moveY: 1, sprint: 1, lookYaw: 0.25 },
+  { t: 0.9, moveY: 1, sprint: 1, jump: true },
+  { t: 0.7, moveY: 1, sprint: 1, lookYaw: -0.35 },
+  { t: 0.9, moveY: 1, sprint: 1, jump: true },
+  { t: 1.1, moveY: 1, sprint: 1, lookYaw: 0.55 },
+  { t: 0.9, moveY: 1, sprint: 1, jump: true },
+  { t: 1.0, moveY: 1, lookYaw: -0.45 },
+  { t: 0.9, moveY: 1, sprint: 1, jump: true },
+  { t: 1.2, moveY: 1, sprint: 1, lookYaw: 0.4 },
+  { t: 0.9, moveY: 1, sprint: 1, jump: true },
+  { t: 1.4, moveY: 1, lookYaw: 0.3 },
 ];
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -53,26 +59,40 @@ export async function createGameplayVideo(announcement = false): Promise<{ path:
     await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 180_000 });
     await page.evaluate(({ sequence, announcement }) => {
       const game = (window as any).__game;
+      const activeSteps = Array.isArray(game.showcaseSteps) && game.showcaseSteps.length ? game.showcaseSteps : sequence;
       game.paused = true;
       game.camera.autoFollow = false;
-      game.camera.distance = announcement ? 2.6 : 3.3;
+      game.camera.distance = announcement ? 2.7 : 3.3;
       game.camera.yaw = announcement ? game.controller.yaw + Math.PI + 0.16 : -0.45;
-      game.camera.pitch = 0.12;
-      if (announcement) game.simulate(4.15);
-      else game.runScript(sequence);
+      game.camera.pitch = announcement ? 0.14 : 0.12;
+      if (announcement) {
+        // Drop in from above so the clip opens with a lively landing + dust ring before waving.
+        game.controller.teleport(0, 2.1, 0, game.controller.yaw);
+        game.controller.grounded = false;
+      } else {
+        game.runScript(activeSteps);
+      }
       document.querySelector(".hud")?.remove();
       document.querySelector(".touch-ui")?.remove();
-    }, { sequence: steps, announcement });
+    }, { sequence: fallbackSteps, announcement });
 
     // Advance a fixed amount of game time per captured image, independent of the runner's render speed.
+    const waveFrame = Math.round(FPS * 1.1);
     for (let frame = 0; frame < FPS * seconds; frame++) {
+      if (announcement && frame === waveFrame) {
+        await page.evaluate(() => {
+          (window as any).__game.animator.wave?.();
+        });
+      }
       if (announcement && frame === FPS * introSeconds) {
         await page.evaluate((sequence) => {
           const game = (window as any).__game;
+          const activeSteps = Array.isArray(game.showcaseSteps) && game.showcaseSteps.length ? game.showcaseSteps : sequence;
           game.camera.yaw = -0.45;
+          game.camera.pitch = 0.12;
           game.camera.distance = 3.3;
-          game.runScript(sequence);
-        }, steps);
+          game.runScript(activeSteps);
+        }, fallbackSteps);
       }
       await page.evaluate((fps) => {
         (window as any).__game.simulate(1 / fps, fps);

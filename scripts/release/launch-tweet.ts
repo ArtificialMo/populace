@@ -14,22 +14,18 @@ import { deploy } from "../lib/pages.ts";
 import { listReleases, ROOT, writeRelease } from "../lib/releases.ts";
 import { postTweet } from "../lib/x.ts";
 
-const LAUNCH_TWEET = `this may be a mistake, but i put the replies in charge of a game!!!
-
-comment a feature. likes are votes. AI builds the winner.
-
-what should this little robot do next???
+const LAUNCH_TWEET = `This is either the coolest game on X or a terrible idea.
+Comment a feature. AI builds the comments with the most likes.
+Right now he can only walk and jump.
 
 play https://populace.fun/
 help build https://populace.fun/compute/
 
-this tweet was also written by AI.`;
+this tweet was automated by AI.`;
 
-const FIRST_REPLY = `the robot has an entire game studio now. no, he has no idea what he’s doing!!!
+const FIRST_REPLY = `every single version stays playable forever, so you can rewind time and watch what the replies did to him.
 
-every version stays playable, so you can go back and see what the replies did to him.
-
-want to help build? copy the setup prompt into Codex, Claude Code, or Antigravity. https://populace.fun/compute/`;
+want to donate spare compute with Codex, Claude Code, or Antigravity? standby uses zero tokens: https://populace.fun/compute/`;
 
 const { values } = parseArgs({ options: { video: { type: "string" } } });
 if (!values.video || !existsSync(values.video)) {

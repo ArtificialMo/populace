@@ -11,6 +11,7 @@ import { KeyboardMouseSource } from "../input/keyboardMouse.ts";
 import { GamepadSource } from "../input/gamepad.ts";
 import { TouchSource } from "../input/touch.ts";
 import { ScriptedSource, type ScriptStep } from "../input/scripted.ts";
+import { SHOWCASE_STEPS } from "../debug/showcase.ts";
 import { CharacterController } from "./characterController.ts";
 import { flatWorld } from "./world.ts";
 import { FollowCamera } from "../camera/followCamera.ts";
@@ -98,6 +99,8 @@ export class Game {
   private drawCallsFrame = 0;
   /** Frame listeners (HUD, tests). */
   readonly onFrame: Array<(dt: number) => void> = [];
+  /** Release video choreography (updated by future releases to showcase new features). */
+  readonly showcaseSteps: ScriptStep[] = SHOWCASE_STEPS;
 
   static async create(opts: GameOptions): Promise<Game> {
     const engine = new WebGPUEngine(opts.canvas, {

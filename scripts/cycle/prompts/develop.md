@@ -17,7 +17,7 @@ Then:
 2. Implement the plan in src/ (and tests/, public/ if needed). Balance requests change values in
    src/config/tuning.ts or src/config/graphics.ts only.
 3. Investigate bug reports. Reproduce with tests or scripts/dev/screenshot.ts before fixing.
-4. Add or update unit/e2e tests for new behaviour.
+4. Add or update unit/e2e tests for new behaviour. If you added a visible move or feature, update `src/debug/showcase.ts` so the automated release gameplay video demonstrates it.
 5. Inspect the result visually: `npm run build`, then
    `node scripts/dev/screenshot.ts --url http://localhost:4173/ --out /tmp/shots --script walk --at 1,2`
    (start `npm run preview` first). Fix anything that looks wrong. Keep the art direction coherent.

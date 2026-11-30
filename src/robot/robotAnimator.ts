@@ -105,6 +105,15 @@ export class RobotAnimator {
   /** Dizzy easter egg: seconds since it started (-1 = not dizzy). */
   private dizzyT = -1;
 
+  /** Make him wave hello right now (used by intro/showcase clips). */
+  wave(): void {
+    this.idleAct = "wave";
+    this.idleActT = 0;
+    this.idleActDur = 1.8;
+    this.waved = true;
+    this.onAct?.("wave");
+  }
+
   /** Make him dizzy (camera spun around him). Visual only: he never actually moves. */
   dizzy(): void {
     if (this.dizzyT < 0) {
