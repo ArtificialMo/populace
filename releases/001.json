@@ -2,11 +2,11 @@
   "version": 1,
   "title": "The Beginning",
   "summary": "A little robot in an endless world.",
-  "status": "draft",
-  "publishedAt": null,
+  "status": "published",
+  "publishedAt": "2026-11-30T10:55:47.447Z",
   "tweet": {
-    "id": null,
-    "url": null
+    "id": "2127356183866450410",
+    "url": "https://x.com/populace_fun/status/2127356183866450410"
   },
   "votingWindow": null,
   "changes": [
@@ -23,5 +23,5 @@
     "commentsConsidered": 0,
     "totalLikes": 0
   },
-  "commit": null
+  "commit": "5d3358e0c30d05c1d8aff800f448b591341cf576"
 }
