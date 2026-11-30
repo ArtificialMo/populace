@@ -297,7 +297,7 @@ function buildPanel() {
   x.target = "_blank";
   x.rel = "noopener noreferrer";
   const voting = h("p");
-  voting.append("Reply to the latest release post on X with an idea. Likes count as votes during the 12-hour window. Find the post at ", x, ".");
+  voting.append("Reply to the latest release post on X with an idea. Likes count as votes during the 6-hour window. Find the post at ", x, ".");
   const seeCompute = h("a", "hud__action", "See how to help →");
   seeCompute.href = brand.computeUrl;
   how.append(
