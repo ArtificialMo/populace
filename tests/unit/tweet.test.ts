@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { composeThread, tweetLength, TWEET_LIMIT } from "../../scripts/cycle/tweet-lib.ts";
+import { validateLunaThread } from "../../scripts/cycle/luna-tweet.ts";
 import { listReleases, type Release } from "../../scripts/lib/releases.ts";
 
 const base = listReleases()[0]!;
@@ -42,5 +43,17 @@ describe("tweet composition", () => {
       expect(t).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
       expect(t.trim()).not.toBe("What changed:");
     }
+  });
+
+  it("validates Luna-drafted threads against URL, mention, and length rules", () => {
+    const r: Release = { ...base, version: 2, credits: [{ handle: "skyhopper", reason: "double jump" }] };
+    const good = [
+      "the replies gave the robot a double jump!!!\n\nplay https://populace.fun/\nhelp build https://populace.fun/compute/\n\nthis tweet was also written by AI.",
+      "every version stays playable. shoutout @skyhopper for this one. https://populace.fun/compute/",
+    ];
+    expect(validateLunaThread(good, r)).toEqual(good);
+    expect(validateLunaThread([good[0]!, "check out https://evil.example/"], r)).toBeNull();
+    expect(validateLunaThread([good[0]!, "shoutout @uncredited_user"], r)).toBeNull();
+    expect(validateLunaThread(["a".repeat(300), good[1]!], r)).toBeNull();
   });
 });

@@ -1,4 +1,6 @@
 const claimed = document.querySelector("#claimed-count");
+const claimedNote = document.querySelector("#claimed-note");
+const codingSummary = document.querySelector("#coding-summary");
 const credited = document.querySelector("#credited-count");
 const onlineEls = document.querySelectorAll("[data-online-count]");
 const details = document.querySelector(".contributor-details");
@@ -18,10 +20,20 @@ async function refreshClaims() {
   if (document.hidden) return;
   try {
     const { busy, online: standby } = await readCounter("/v1/coding/status");
-    claimed.textContent = Number.isSafeInteger(busy) ? busy.toLocaleString() : "—";
+    const active = Number.isSafeInteger(busy) ? busy : null;
+    claimed.textContent = active !== null ? active.toLocaleString() : "—";
+    if (claimedNote) {
+      claimedNote.textContent =
+        active === null ? "Status unavailable" : active === 0 ? "No active tasks" : active === 1 ? "Coding on 1 task" : `Coding on ${active.toLocaleString()} tasks`;
+    }
+    if (codingSummary) {
+      codingSummary.textContent = active && active > 0 ? ` · ${active.toLocaleString()} coding` : "";
+    }
     setOnline(Number.isSafeInteger(standby) ? standby.toLocaleString() : "—");
   } catch {
     claimed.textContent = "—";
+    if (claimedNote) claimedNote.textContent = "Status unavailable";
+    if (codingSummary) codingSummary.textContent = "";
     setOnline("—");
   }
 }

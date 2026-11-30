@@ -25,7 +25,7 @@ import { isDryRun } from "../lib/env.ts";
 import { deploy, listProductionDeployments, rollbackTo } from "../lib/pages.ts";
 import { latestPublished, listReleases, pad, ROOT, validateRelease, writeRelease, type Release } from "../lib/releases.ts";
 import { postTweet } from "../lib/x.ts";
-import { composeThread } from "../cycle/tweet-lib.ts";
+import { composeReleaseThread } from "../cycle/luna-tweet.ts";
 
 const { values } = parseArgs({
   options: {
@@ -131,7 +131,7 @@ try {
 
   // 8. announce
   step(8, "announce on X");
-  const thread = composeThread(release, { votingHours: cfg.votingPeriodHours });
+  const thread = await composeReleaseThread(release, { votingHours: cfg.votingPeriodHours });
   thread.forEach((t, i) => console.log(`--- tweet ${i + 1}/${thread.length}\n${t}`));
   if (!dry && !values["skip-tweet"]) {
     let replyTo: string | undefined;

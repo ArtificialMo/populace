@@ -6,9 +6,8 @@
 #   release   (deploy + X secrets)    trusted scripts only, on the prebuilt dist: archive, deploy, verify, announce
 name: Release cycle
 on:
-  # Re-enable hourly schedule once automated PR/publishing deduplication is wired.
-  # schedule:
-  #   - cron: "17 * * * *"
+  schedule:
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -125,7 +124,14 @@ jobs:
         with: { name: gameplay-video, path: release-media/gameplay.mp4 }
 
   release:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && inputs.reviewed_run_id != '' && !inputs.dry_run
+    needs: [gate, validate]
+    if: |
+      always() &&
+      (
+        (github.event_name == 'schedule' && needs.validate.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && !inputs.dry_run &&
+          (inputs.reviewed_run_id != '' || needs.validate.result == 'success'))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: production
@@ -137,6 +143,7 @@ jobs:
         with: { fetch-depth: 0 }
       - name: Verify the reviewed run and its base commit
         id: reviewed
+        if: inputs.reviewed_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.reviewed_run_id }}
@@ -159,7 +166,7 @@ jobs:
         with:
           name: cycle-input
           path: .cycle/
-          run-id: ${{ inputs.reviewed_run_id }}
+          run-id: ${{ inputs.reviewed_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
@@ -169,11 +176,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ai-patch
-          run-id: ${{ inputs.reviewed_run_id }}
+          run-id: ${{ inputs.reviewed_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - name: Reapply the validated patch and run the trusted guard
         env:
-          VERSION_PADDED: ${{ steps.reviewed.outputs.next_padded }}
+          VERSION_PADDED: ${{ steps.reviewed.outputs.next_padded || needs.gate.outputs.next_padded }}
         run: |
           N=$VERSION_PADDED
           git worktree add --detach /tmp/candidate HEAD
@@ -186,13 +193,13 @@ jobs:
         with:
           name: dist
           path: dist/
-          run-id: ${{ inputs.reviewed_run_id }}
+          run-id: ${{ inputs.reviewed_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           name: gameplay-video
           path: release-media/
-          run-id: ${{ inputs.reviewed_run_id }}
+          run-id: ${{ inputs.reviewed_run_id || github.run_id }}
           github-token: ${{ github.token }}
       - run: node scripts/release/release.ts --live --prebuilt --browser-verify --allow-dirty --video release-media/gameplay.mp4
         env:
@@ -205,10 +212,11 @@ jobs:
           X_API_SECRET: ${{ secrets.X_API_SECRET }}
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       - name: Commit release metadata
         if: env.DRY_RUN != '1'
         env:
-          VERSION_PADDED: ${{ steps.reviewed.outputs.next_padded }}
+          VERSION_PADDED: ${{ steps.reviewed.outputs.next_padded || needs.gate.outputs.next_padded }}
         run: |
           N=$VERSION_PADDED
           git add "releases/$N.json"
