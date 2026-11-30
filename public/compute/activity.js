@@ -1,6 +1,6 @@
 const claimed = document.querySelector("#claimed-count");
 const credited = document.querySelector("#credited-count");
-const online = document.querySelector("#online-count");
+const onlineEls = document.querySelectorAll("[data-online-count]");
 const details = document.querySelector(".contributor-details");
 let creditsLoaded = false;
 
@@ -10,15 +10,19 @@ async function readCounter(path) {
   return response.json();
 }
 
+function setOnline(text) {
+  for (const el of onlineEls) el.textContent = text;
+}
+
 async function refreshClaims() {
   if (document.hidden) return;
   try {
     const { busy, online: standby } = await readCounter("/v1/coding/status");
     claimed.textContent = Number.isSafeInteger(busy) ? busy.toLocaleString() : "—";
-    online.textContent = Number.isSafeInteger(standby) ? standby.toLocaleString() : "—";
+    setOnline(Number.isSafeInteger(standby) ? standby.toLocaleString() : "—");
   } catch {
     claimed.textContent = "—";
-    online.textContent = "—";
+    setOnline("—");
   }
 }
 

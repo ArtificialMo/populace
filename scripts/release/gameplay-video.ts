@@ -25,9 +25,9 @@ const steps: ScriptStep[] = [
 ];
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { out: { type: "string" } } });
-  if (!values.out) throw new Error("usage: node scripts/release/gameplay-video.ts --out <mp4-path>");
-  const clip = await createGameplayVideo();
+  const { values } = parseArgs({ options: { out: { type: "string" }, announcement: { type: "boolean" } } });
+  if (!values.out) throw new Error("usage: node scripts/release/gameplay-video.ts --out <mp4-path> [--announcement]");
+  const clip = await createGameplayVideo(values.announcement);
   try {
     const outputPath = resolve(values.out);
     mkdirSync(dirname(outputPath), { recursive: true });
@@ -38,7 +38,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
 }
 
-export async function createGameplayVideo(): Promise<{ path: string; cleanup: () => void }> {
+export async function createGameplayVideo(announcement = false): Promise<{ path: string; cleanup: () => void }> {
+  const introSeconds = announcement ? 3 : 0;
+  const seconds = SECONDS + introSeconds;
   const tempDir = mkdtempSync(join(tmpdir(), "populace-release-video-"));
   const mp4Path = join(tempDir, "gameplay.mp4");
   let server: Awaited<ReturnType<typeof servePreview>> | undefined;
@@ -49,20 +51,29 @@ export async function createGameplayVideo(): Promise<{ path: string; cleanup: ()
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
     await page.goto(`${server.url}?quality=high&scale=1`);
     await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 180_000 });
-    await page.evaluate((sequence) => {
+    await page.evaluate(({ sequence, announcement }) => {
       const game = (window as any).__game;
       game.paused = true;
       game.camera.autoFollow = false;
-      game.camera.distance = 3.3;
-      game.camera.yaw = -0.45;
+      game.camera.distance = announcement ? 2.6 : 3.3;
+      game.camera.yaw = announcement ? game.controller.yaw + Math.PI + 0.16 : -0.45;
       game.camera.pitch = 0.12;
-      game.runScript(sequence);
+      if (announcement) game.simulate(4.15);
+      else game.runScript(sequence);
       document.querySelector(".hud")?.remove();
       document.querySelector(".touch-ui")?.remove();
-    }, steps);
+    }, { sequence: steps, announcement });
 
     // Advance a fixed amount of game time per captured image, independent of the runner's render speed.
-    for (let frame = 0; frame < FPS * SECONDS; frame++) {
+    for (let frame = 0; frame < FPS * seconds; frame++) {
+      if (announcement && frame === FPS * introSeconds) {
+        await page.evaluate((sequence) => {
+          const game = (window as any).__game;
+          game.camera.yaw = -0.45;
+          game.camera.distance = 3.3;
+          game.runScript(sequence);
+        }, steps);
+      }
       await page.evaluate((fps) => {
         (window as any).__game.simulate(1 / fps, fps);
       }, FPS);
@@ -82,10 +93,10 @@ export async function createGameplayVideo(): Promise<{ path: string; cleanup: ()
       "stream=width,height,avg_frame_rate,duration,nb_frames", "-of", "json", mp4Path,
     ], { encoding: "utf8" }));
     if (video?.width !== WIDTH || video?.height !== HEIGHT || video?.avg_frame_rate !== `${FPS}/1` ||
-        Number(video.duration) !== SECONDS || Number(video.nb_frames) !== FPS * SECONDS) {
+        Number(video.duration) !== seconds || Number(video.nb_frames) !== FPS * seconds) {
       throw new Error("Gameplay video did not meet the resolution, frame rate, or duration requirements");
     }
-    console.log(`captured ${WIDTH}x${HEIGHT}, ${FPS} fps, ${SECONDS}s (${Math.round(statSync(mp4Path).size / 1024)} KB)`);
+    console.log(`captured ${WIDTH}x${HEIGHT}, ${FPS} fps, ${seconds}s (${Math.round(statSync(mp4Path).size / 1024)} KB)`);
     return { path: mp4Path, cleanup: () => rmSync(tempDir, { recursive: true, force: true }) };
   } catch (error) {
     if (browser) await browser.close().catch(() => undefined);

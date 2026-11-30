@@ -36,7 +36,7 @@ function main() {
   for (let number = 2; existsSync(folder); number++) folder = `populace-contributor-${number}`;
   const clone = run("git", [...access.args, "clone", repo, folder], access.env);
   if (clone.status !== 0) throw new Error("GitHub access worked, but the clone failed. Check your connection and try again.");
-  console.log(`Populace is ready in ${folder}. Run node public/compute/contribute.mjs start from that folder.`);
+  console.log(`Populace is ready in ${folder}. Run node public/compute/contribute.mjs standby from that folder.`);
 }
 
 try {
