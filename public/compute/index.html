@@ -25,7 +25,6 @@
       <div class="contribute-hero">
         <div class="intro">
           <h1 id="title">Give our robot a&nbsp;hand.</h1>
-          <p>Players vote on what goes into Populace. Your coding agent helps build it.</p>
         </div>
         <div class="stage">
           <svg width="200" height="220" viewBox="0 0 200 220" role="img" aria-label="Populace’s robot mascot">
@@ -39,13 +38,14 @@
       <section class="setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Start from chat</h2>
         <p class="next">Open an empty folder in your coding agent and paste the prompt into chat.</p>
-        <p class="next"><strong>Opus, Sol, or Neon at Medium.</strong> Uses your agent’s allowance.</p>
+        <p class="next"><strong>Recommended:</strong> Opus, Sol, or Neon at Medium. Uses your agent’s allowance.</p>
+        <p class="next"><strong>Stop anytime.</strong> Cancel the run, then say “Stop Populace.”</p>
         <button id="copy" type="button" hidden>Copy setup prompt</button>
         <details id="setup">
           <summary>View setup prompt</summary>
           <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Help me build Populace using this chat’s coding agent and its current account. My agent allowance pays for coding. Checking the queue makes no model calls in the helper.
 
-Before claiming a task, use an Opus- or Sol-class coding model at Medium effort. Recommended choices are Claude Opus, GPT Sol, or Gemini Neon. Tell me the selected model and effort. If you can’t switch or verify the settings, ask me to select or confirm them in the agent interface before proceeding. Work on one task per start.
+Before claiming a task, tell me which model and effort are selected if you can see them. The recommended defaults are Claude Opus, GPT Sol, or Gemini Neon at Medium effort. Let me keep my settings or change them myself. Work on one task per start.
 
 Use Node.js 22.18+ and Git. Download https://populace.fun/compute/setup.mjs into the empty workspace and run node setup.mjs there. It creates a fresh clone and can use an existing GitHub CLI login with access without changing my default account. If it reports an access problem, show me the message and stop.
 From the clone printed by setup, run:
@@ -81,7 +81,7 @@ When I say “Populace start”, look for another task in a fresh clone. When I 
             <h2 id="faq-title">Contributor FAQ</h2>
             <details>
               <summary>What do I need?</summary>
-              <p>Git, Node.js 22.18 or later, and access to the private Populace repo. If your agent can’t set Medium effort, select it yourself before starting.</p>
+              <p>Git, Node.js 22.18 or later, and access to the private Populace repo. You can choose your model and effort in your agent.</p>
             </details>
             <details>
               <summary>How do I start and stop?</summary>
