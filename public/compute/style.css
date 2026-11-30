@@ -122,6 +122,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
 .coding summary { width: fit-content; margin-top: .45rem; font-weight: 750; cursor: pointer; }
 .coding samp { display: block; width: fit-content; margin-top: .45rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .55rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note { margin: .45rem 0 0; }
+.activity { margin: .5rem 0 1.25rem; }
+.activity h2 { margin: 0 0 .4rem; font-size: 1.15rem; letter-spacing: -.02em; }
+.activity dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: 0; }
+.activity dl > div { padding: .75rem; border: 1px solid var(--line); border-top: 3px solid var(--coral); border-radius: .85rem; }
+.activity dt, .activity-note { font-size: .83rem; color: var(--muted); }
+.activity dd { margin: .15rem 0; font-weight: 800; }
+.activity-note { display: block; font-weight: 400; }
 .faq { margin-top: .5rem; scroll-margin-top: 1rem; }
 .faq h2 { margin: 0 0 .3rem; font-size: 1.15rem; letter-spacing: -.02em; }
 .faq details { border-bottom: 1px solid var(--line); }
