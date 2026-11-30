@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { Browser } from "playwright";
-import { launch } from "../lib/browser.ts";
+import { IS_LINUX, launch } from "../lib/browser.ts";
 import { servePreview } from "../lib/serve.ts";
 import type { ScriptStep } from "../../src/input/scripted.ts";
 
@@ -55,7 +55,10 @@ export async function createGameplayVideo(announcement = false): Promise<{ path:
     server = await servePreview(4179);
     browser = await launch();
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-    await page.goto(`${server.url}?quality=high&scale=1`);
+    // On Linux CI (CPU SwiftShader), medium quality + 0.75 render scale keeps reflections and clouds
+    // while rendering ~6x faster so 60fps capture finishes well within CI timeouts.
+    const qs = IS_LINUX ? "quality=medium&scale=0.75" : "quality=high&scale=1";
+    await page.goto(`${server.url}?${qs}`);
     await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 180_000 });
     await page.evaluate(({ sequence, announcement }) => {
       const game = (window as any).__game;
@@ -75,6 +78,8 @@ export async function createGameplayVideo(announcement = false): Promise<{ path:
       document.querySelector(".hud")?.remove();
       document.querySelector(".touch-ui")?.remove();
     }, { sequence: fallbackSteps, announcement });
+    // Flush one render frame so initial WebGPU pipelines finish compiling before the screenshot timer starts.
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
     // Advance a fixed amount of game time per captured image, independent of the runner's render speed.
     const waveFrame = Math.round(FPS * 1.1);
@@ -97,7 +102,7 @@ export async function createGameplayVideo(announcement = false): Promise<{ path:
       await page.evaluate((fps) => {
         (window as any).__game.simulate(1 / fps, fps);
       }, FPS);
-      await page.screenshot({ path: join(tempDir, `frame-${String(frame).padStart(4, "0")}.jpg`), type: "jpeg", quality: 94 });
+      await page.screenshot({ path: join(tempDir, `frame-${String(frame).padStart(4, "0")}.jpg`), type: "jpeg", quality: 94, timeout: 120_000 });
       if ((frame + 1) % (FPS * 3) === 0) console.log(`captured ${(frame + 1) / FPS}s of gameplay`);
     }
     await browser.close();
