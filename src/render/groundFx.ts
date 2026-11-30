@@ -38,6 +38,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   const tmpM = new Matrix();
   const tmpQ = new Quaternion();
   const tmpV = new Vector3();
+  const tmpPos = new Vector3();
 
   // ---------- Footprints ----------
   const printTex = new DynamicTexture("footprintTex", { width: 64, height: 96 }, scene, true);
@@ -78,7 +79,9 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
   const printScale = new Float32Array(P);
   printMesh.thinInstanceSetBuffer("matrix", printMatrices, 16, false);
   printMesh.thinInstanceSetBuffer("color", printColors, 4, false);
+  printMesh.isVisible = false;
   let printNext = 0;
+  let printsLive = false;
 
   // ---------- Dust ----------
   // Analytic Gaussian puffs with per-instance colour/alpha (see dustMaterial.ts).
@@ -116,14 +119,8 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     d.grow = 3 + rand() * 2.5;
   };
 
-  // ---------- Wind ----------
+  // ---------- Wind (reserved for future ambient/particle coupling) ----------
   const wind = { x: 0, z: 0, gust: 0 };
-  let time = 0;
-  let gustT = 0;
-  let gustDur = 0;
-  let gustStrength = 0;
-  let nextGust = 2 + rand() * 4;
-  const windDir = G.wind.direction;
 
   return {
     dustMesh,
@@ -136,9 +133,14 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
       const i = printNext;
       printNext = (printNext + 1) % P;
       printAge[i] = 0;
-      printScale[i] = 0.85 + 0.3 * weight;
-      Matrix.ComposeToRef(new Vector3(printScale[i]!, 1, printScale[i]!), Quaternion.RotationYawPitchRollToRef(robot.rotation.y, 0, 0, tmpQ), new Vector3(fp.x, 0.002, fp.z), tmpM);
+      const sc = 0.85 + 0.3 * weight;
+      printScale[i] = sc;
+      tmpV.set(sc, 1, sc);
+      tmpPos.set(fp.x, 0.002, fp.z);
+      Matrix.ComposeToRef(tmpV, Quaternion.RotationYawPitchRollToRef(robot.rotation.y, 0, 0, tmpQ), tmpPos, tmpM);
       tmpM.copyToArray(printMatrices, i * 16);
+      printMesh.thinInstanceBufferUpdated("matrix");
+      printsLive = true;
       // Running: a small trail of puffs kicked backward from the foot.
       if (run > G.dust.trailRun) {
         const back = robot.rotation.y + Math.PI;
@@ -146,7 +148,7 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
         for (let k = 0; k < n; k++) {
           const a = back + (rand() - 0.5) * 0.9;
           const sp = (0.35 + rand() * 0.6) * run;
-          puff(fp.x, fp.z, Math.cos(a) * sp, Math.sin(a) * sp, 0.12 + rand() * 0.25, 0.05 + rand() * 0.04 * run);
+          puff(fp.x, fp.z, Math.sin(a) * sp, Math.cos(a) * sp, 0.12 + rand() * 0.25, 0.05 + rand() * 0.04 * run);
         }
       } else if (weight > 0.75) puff(fp.x, fp.z, (rand() - 0.5) * 0.2, (rand() - 0.5) * 0.2, 0.15, 0.08);
     },
@@ -162,76 +164,62 @@ export function createGroundFx(scene: Scene, camera: Camera, robot: TransformNod
     update(dt) {
       if (dt <= 0) return;
       dt = Math.min(dt, 1 / 30);
-      time += dt;
 
-      // ---- Wind: steady breeze + occasional gusts, swirling a little ----
-      nextGust -= dt;
-      if (nextGust <= 0 && gustT <= 0) {
-        gustDur = 1.2 + rand() * 2;
-        gustT = gustDur;
-        gustStrength = G.wind.gust * (0.5 + rand() * 0.8);
-        nextGust = G.wind.gustEvery[0] + rand() * (G.wind.gustEvery[1] - G.wind.gustEvery[0]);
+      // ---- Footprints: fade (skip GPU upload & draw call when all prints have faded) ----
+      if (printsLive) {
+        let anyPrint = false;
+        const pc = G.footprints.color;
+        for (let i = 0; i < P; i++) {
+          const age = printAge[i]! + dt;
+          printAge[i] = age;
+          const a = age < G.footprints.life ? (1 - age / G.footprints.life) * G.footprints.opacity : 0;
+          if (a > 0) anyPrint = true;
+          const o = i * 4;
+          printColors[o] = pc[0];
+          printColors[o + 1] = pc[1];
+          printColors[o + 2] = pc[2];
+          printColors[o + 3] = a;
+        }
+        printMesh.isVisible = anyPrint;
+        printMesh.thinInstanceBufferUpdated("color");
+        printsLive = anyPrint;
       }
-      let gust = 0;
-      if (gustT > 0) {
-        gustT -= dt;
-        const u = 1 - gustT / gustDur;
-        gust = Math.sin(Math.PI * u) * gustStrength;
-      }
-      const swirl = Math.sin(time * 0.31) * 0.35 + Math.sin(time * 0.13 + 1) * 0.2;
-      const dirA = windDir + swirl;
-      const speed = G.wind.breeze + gust;
-      wind.x = Math.cos(dirA) * speed;
-      wind.z = Math.sin(dirA) * speed;
-      wind.gust = gust / Math.max(G.wind.gust, 1e-3);
 
-      // ---- Footprints: fade ----
-      for (let i = 0; i < P; i++) {
-        printAge[i] = printAge[i]! + dt;
-        const a = Math.max(0, 1 - printAge[i]! / G.footprints.life) * G.footprints.opacity;
-        // Light dusty scuff: reads on the dark lacquered floor.
-        const c = G.footprints.color;
-        printColors.set([c[0], c[1], c[2], a], i * 4);
-      }
-      printMesh.thinInstanceBufferUpdated("color");
-
-      // ---- Dust: drift with wind, rise, grow, fade; billboard toward camera ----
+      // ---- Dust: coast out, rise, grow, fade; billboard toward camera ----
       // Only live puffs are drawn: packed at the front, and the instance count follows.
       let live = 0;
+      const dc = G.dust.color;
       for (let k = 0; k < D; k++) {
         const d = dust[k]!;
         d.age += dt;
         const u = d.age / d.life;
         if (u >= 1) continue;
         const i = live++;
-        // No wind: puffs coast out, slow down with air drag and rise a touch.
         const drag = 1 - Math.min(1, 3 * dt);
         d.v.x *= drag;
         d.v.z *= drag;
         d.v.y = d.v.y * (1 - Math.min(1, 2 * dt)) + 0.05 * dt;
-        d.p.addInPlace(d.v.scale(dt));
-        // Diffusion: the puff spreads (width ~ sqrt of time) and its peak thins with the
-        // spread area, keeping the total dust constant; it blurs into the air, not a fade.
+        d.p.x += d.v.x * dt;
+        d.p.y += d.v.y * dt;
+        d.p.z += d.v.z * dt;
         const s = d.size * Math.sqrt(1 + d.grow * u);
-        // Keep the camera-facing puff above the floor plane so the floor never cuts it.
         if (d.p.y < s * 0.5 + 0.005) d.p.y = s * 0.5 + 0.005;
-        tmpV.set(s, s, s);
-        // Centre + size only; the shader faces the quad to the camera.
-        Matrix.ScalingToRef(tmpV.x, tmpV.y, tmpV.z, tmpM);
+        Matrix.ScalingToRef(s, s, s, tmpM);
         tmpM.setTranslationFromFloats(d.p.x, d.p.y, d.p.z);
         tmpM.copyToArray(dustMatrices, i * 16);
-        const c = G.dust.color;
         const thin = (d.size / s) * (d.size / s);
-        // Smooth start, and an eased fade to exactly 0 before the puff dies (no pop).
         const tail = 1 - Math.min(1, Math.max(0, (u - 0.6) / 0.4));
         const end = tail * tail * (3 - 2 * tail);
         const alpha = G.dust.opacity * thin * Math.min(1, u * 10) * end;
-        dustColors.set([c[0], c[1], c[2], alpha], i * 4);
-        // Blob shadow straight below: a bit wider, fainter the higher the puff floats.
+        const o = i * 4;
+        dustColors[o] = dc[0];
+        dustColors[o + 1] = dc[1];
+        dustColors[o + 2] = dc[2];
+        dustColors[o + 3] = alpha;
         Matrix.ScalingToRef(s * 1.15, s * 1.15, s * 1.15, tmpM);
         tmpM.setTranslationFromFloats(d.p.x, 0.003, d.p.z);
         tmpM.copyToArray(shadowMatrices, i * 16);
-        shadowColors[i * 4 + 3] = (alpha * G.dust.shadow) / (1 + d.p.y * 4);
+        shadowColors[o + 3] = (alpha * G.dust.shadow) / (1 + d.p.y * 4);
       }
       dustMesh.thinInstanceCount = live;
       shadowMesh.thinInstanceCount = live;

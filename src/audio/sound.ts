@@ -20,6 +20,7 @@ export interface Sound {
   brace(): void;
   chirp(kind: "wave" | "dizzy" | "doze" | "wake"): void;
   setPaused(paused: boolean): void;
+  dispose(): void;
   muted: boolean;
 }
 
@@ -53,12 +54,17 @@ export function createSound(): Sound {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     if (paused) void ctx.suspend();
   };
-  // Browsers only allow audio after a user gesture.
+  // Browsers only allow audio after a user gesture. Remove listeners once unlocked.
+  const unlockEvents = ["pointerdown", "keydown", "touchstart"] as const;
+  const removeUnlock = () => {
+    for (const ev of unlockEvents) window.removeEventListener(ev, unlock);
+  };
   const unlock = () => {
     start();
-    if (ctx && ctx.state === "suspended" && !paused) void ctx.resume();
+    if (ctx && ctx.state === "suspended" && !paused) void ctx.resume().then(() => { if (ctx?.state === "running") removeUnlock(); });
+    else if (ctx?.state === "running") removeUnlock();
   };
-  for (const ev of ["pointerdown", "keydown", "touchstart"]) window.addEventListener(ev, unlock, { passive: true });
+  for (const ev of unlockEvents) window.addEventListener(ev, unlock, { passive: true });
 
   const now = () => ctx!.currentTime;
   const ready = () => !!ctx && !!master && !muted && !paused && ctx.state === "running";
@@ -78,6 +84,7 @@ export function createSound(): Sound {
     const c = ctx!;
     const src = c.createBufferSource();
     src.buffer = noise;
+    src.loop = true;
     src.playbackRate.value = rand(0.9, 1.1);
     const f = c.createBiquadFilter();
     f.type = type;
@@ -94,6 +101,7 @@ export function createSound(): Sound {
     const c = ctx!;
     const src = c.createBufferSource();
     src.buffer = noise;
+    src.loop = true;
     const f = c.createBiquadFilter();
     f.type = "bandpass";
     f.Q.value = q;
@@ -124,6 +132,15 @@ export function createSound(): Sound {
       if (!ctx) return;
       if (p) void ctx.suspend();
       else void ctx.resume();
+    },
+    dispose() {
+      removeUnlock();
+      if (ctx) {
+        void ctx.close();
+        ctx = null;
+        master = null;
+        noise = null;
+      }
     },
     step(weight, run) {
       if (!ready()) return;

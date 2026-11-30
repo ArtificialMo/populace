@@ -13,13 +13,20 @@ permissions:
 jobs:
   rollback:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: production
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
-      - run: node scripts/release/rollback.ts ${{ inputs.deployment && format('--deployment {0}', inputs.deployment) || '' }} ${{ inputs.dry_run && '--dry-run' || '' }}
+      - run: |
+          args=()
+          if [ -n "$DEPLOYMENT" ]; then args+=(--deployment "$DEPLOYMENT"); fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          node scripts/release/rollback.ts "${args[@]}"
         env:
+          DEPLOYMENT: ${{ inputs.deployment }}
+          DRY_RUN: ${{ inputs.dry_run }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

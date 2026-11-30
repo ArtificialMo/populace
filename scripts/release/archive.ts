@@ -9,13 +9,17 @@
  * Layout: v/NNN/<build files>, v/NNN/.archive.json (sha256 of every file).
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { R2, contentType } from "../lib/r2.ts";
 import { fileManifest, sha256, type FileManifest } from "../lib/files.ts";
 import { pad, ROOT } from "../lib/releases.ts";
 import { isDryRun } from "../lib/env.ts";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
+
+const SITE_GLOBAL_PREFIXES = ["compute/", "social/"];
+const SITE_GLOBAL_FILES = new Set(["_redirects", "_headers"]);
+const isSiteGlobal = (p: string) => SITE_GLOBAL_FILES.has(p) || SITE_GLOBAL_PREFIXES.some((pre) => p.startsWith(pre));
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -35,10 +39,21 @@ const prefix = `v/${pad(version)}/`;
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const REVALIDATE = "public, max-age=0, must-revalidate";
 
+const requireVersion = () => {
+  if (!Number.isInteger(version) || version < 1) throw new Error("--version is required (positive integer)");
+};
+
 async function upload(): Promise<void> {
-  if (!Number.isInteger(version) || version < 1) throw new Error("--version is required");
-  const commit = (() => { try { return execSync("git rev-parse HEAD").toString().trim(); } catch { return null; } })();
-  const manifest = fileManifest(values.dir!, version, commit);
+  requireVersion();
+  const commit = (() => {
+    try {
+      return execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
+    } catch {
+      return null;
+    }
+  })();
+  const rawManifest = fileManifest(values.dir!, version, commit);
+  const manifest: FileManifest = { ...rawManifest, files: rawManifest.files.filter((f) => !isSiteGlobal(f.path)) };
   console.log(`archive ${prefix}: ${manifest.files.length} files, ${(manifest.files.reduce((a, f) => a + f.bytes, 0) / 1024).toFixed(0)} KB`);
   if (dry) {
     console.log("[dry-run] would upload:", manifest.files.map((f) => f.path).join(", "));
@@ -48,7 +63,7 @@ async function upload(): Promise<void> {
   if (await r2.head(`${prefix}.archive.json`)) {
     let publishedAtHead = true;
     try {
-      publishedAtHead = JSON.parse(execSync(`git show HEAD:releases/${pad(version)}.json`, { encoding: "utf8" })).status === "published";
+      publishedAtHead = JSON.parse(execFileSync("git", ["show", `HEAD:releases/${pad(version)}.json`], { cwd: ROOT, encoding: "utf8" })).status === "published";
     } catch {
       /* not in git: treat as published to be safe */
     }
@@ -68,6 +83,7 @@ async function upload(): Promise<void> {
 }
 
 async function verify(): Promise<void> {
+  requireVersion();
   const r2 = new R2();
   const raw = await r2.get(`${prefix}.archive.json`);
   if (!raw) throw new Error(`${prefix} is not archived`);
@@ -85,16 +101,19 @@ async function verify(): Promise<void> {
 }
 
 async function download(): Promise<void> {
+  requireVersion();
   const r2 = new R2();
-  const out = values.out ?? join(ROOT, "archive", "v", pad(version));
+  const out = resolve(values.out ?? join(ROOT, "archive", "v", pad(version)));
   const raw = await r2.get(`${prefix}.archive.json`);
   if (!raw) throw new Error(`${prefix} is not archived`);
   const m = JSON.parse(new TextDecoder().decode(raw)) as FileManifest;
   for (const f of m.files) {
+    const dest = resolve(out, f.path);
+    if (!dest.startsWith(out + sep)) throw new Error(`unsafe archive path: ${f.path}`);
     const b = await r2.get(prefix + f.path);
     if (!b || sha256(b) !== f.sha256) throw new Error(`corrupt archive file ${f.path}`);
-    mkdirSync(dirname(join(out, f.path)), { recursive: true });
-    writeFileSync(join(out, f.path), b);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, b);
   }
   console.log(`downloaded ${prefix} → ${out}`);
 }

@@ -16,12 +16,22 @@ const MIME: Record<string, string> = {
   json: "application/json; charset=utf-8",
   svg: "image/svg+xml",
   png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
   webp: "image/webp",
+  avif: "image/avif",
   glb: "model/gltf-binary",
+  gltf: "model/gltf+json",
   ktx2: "image/ktx2",
   wasm: "application/wasm",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  txt: "text/plain; charset=utf-8",
   webmanifest: "application/manifest+json",
 };
+
+const CSP =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'";
 
 export const onRequest: PagesFunction<Env> = async (ctx) => {
   const { request, env } = ctx;
@@ -39,7 +49,12 @@ export const onRequest: PagesFunction<Env> = async (ctx) => {
 
   const m = url.pathname.match(/^\/v\/(\d{3,6})\/(.*)$/);
   if (!m || !env.ARCHIVE) return staticRes;
-  let rest = decodeURIComponent(m[2]!);
+  let rest: string;
+  try {
+    rest = decodeURIComponent(m[2]!);
+  } catch {
+    return new Response("Bad request", { status: 400 });
+  }
   if (rest === "" || rest.endsWith("/")) rest += "index.html";
   if (rest.split("/").some((seg) => seg.startsWith(".") || seg === "..")) return staticRes;
 
@@ -50,13 +65,25 @@ export const onRequest: PagesFunction<Env> = async (ctx) => {
   const headers = new Headers();
   obj.writeHttpMetadata(headers);
   // Module scripts are rejected without a JS MIME type: infer it if the object lacks metadata.
-  if (!headers.get("content-type")) headers.set("content-type", MIME[rest.split(".").pop() ?? ""] ?? "application/octet-stream");
+  const ext = (rest.split(".").pop() ?? "").toLowerCase();
+  if (!headers.get("content-type")) headers.set("content-type", MIME[ext] ?? "application/octet-stream");
   headers.set("etag", obj.httpEtag);
   headers.set("x-content-type-options", "nosniff");
+  headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("cross-origin-opener-policy", "same-origin");
+  if (ext === "html") headers.set("content-security-policy", CSP);
   if (!headers.has("cache-control")) {
     headers.set("cache-control", rest.startsWith("assets/") ? "public, max-age=31536000, immutable" : "public, max-age=300");
   }
   const hasBody = "body" in obj && obj.body;
-  if (!hasBody) return new Response(null, { status: 304, headers });
-  return new Response(request.method === "HEAD" ? null : (obj as R2ObjectBody).body, { headers });
+  if (!hasBody) {
+    const failedPrecondition = request.headers.has("if-match") || request.headers.has("if-unmodified-since");
+    return new Response(null, { status: failedPrecondition ? 412 : 304, headers });
+  }
+  if (request.method === "HEAD") {
+    await (obj as R2ObjectBody).body.cancel();
+    return new Response(null, { headers });
+  }
+  return new Response((obj as R2ObjectBody).body, { headers });
 };

@@ -44,7 +44,7 @@ A little robot in an endless world. Walk, run, turn, jump. Nothing else, yet.
 | **Playwright (WebGPU via SwiftShader) + Vitest** | Real-browser e2e, deterministic simulation API, visual inspection tooling for agents |
 | **GitHub Actions** | Privilege-separated autonomous cycle (see `AGENTS.md` §2) |
 
-Current footprint: **~431 KB brotli** total download, **83 draw calls**, **~46k triangles**,
+Current footprint: **~464 KB brotli** total download, **29 draw calls**, **~77k triangles**,
 120 Hz fixed-step simulation, adaptive resolution.
 
 ## Develop
@@ -96,5 +96,11 @@ post 1 ends at "…every new version." and post 2 starts at "Every previous vers
 
 ## Name
 
+For a supervised release, run **Release cycle** with dry run off and leave the
+reviewed run ID blank. After the run succeeds, review its patch and validation
+artifacts. The repository owner can then run **Release cycle** again with dry run
+off and the reviewed run ID set to that run. It publishes only when the reviewed
+run validated the current commit on `main`. Scheduled runs are paused during rollout.
+
 *Populace*: the people of a place. Here, everyone on the internet who helps build the game.
-(Originally researched as "Botho", see [docs/NAME_RESEARCH.md](docs/NAME_RESEARCH.md).)
+See [the naming notes](docs/NAME_RESEARCH.md) for the project’s current names and links.

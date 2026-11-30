@@ -17,6 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +34,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     environment: production
     permissions:
       contents: write
@@ -47,7 +49,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci && npx playwright install --with-deps chromium
-      - run: node scripts/release/release.ts --prebuilt --browser-verify --allow-dirty --video release-media/gameplay.mp4 ${{ inputs.skip_tweet && '--skip-tweet' || '' }}
+      - run: node scripts/release/release.ts ${{ !inputs.dry_run && '--live' || '' }} --prebuilt --browser-verify --allow-dirty --video release-media/gameplay.mp4 ${{ inputs.skip_tweet && '--skip-tweet' || '' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -62,4 +64,5 @@ jobs:
         run: |
           git add releases/
           git -c user.name="populace-release" -c user.email="release@users.noreply.github.com" commit -m "Release metadata" || exit 0
+          git pull --rebase origin main
           git push origin HEAD:main

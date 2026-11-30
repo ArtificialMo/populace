@@ -4,7 +4,7 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { Vector3, Vector4, Color3 } from "@babylonjs/core/Maths/math";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { palette, clouds } from "../config/graphics.ts";
+import { palette, clouds, type QualityTier } from "../config/graphics.ts";
 
 /**
  * Procedural atmospheric sky in native WGSL (no textures, no GLSL transpiler).
@@ -162,7 +162,12 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
 }
 `;
 
-export function createSky(scene: Scene, sunDir: Vector3, exposure: number): Mesh {
+export interface Sky {
+  mesh: Mesh;
+  update(dt: number): void;
+}
+
+export function createSky(scene: Scene, sunDir: Vector3, exposure: number, quality: QualityTier = "high"): Sky {
   const mat = new ShaderMaterial(
     "sky",
     scene,
@@ -185,13 +190,9 @@ export function createSky(scene: Scene, sunDir: Vector3, exposure: number): Mesh
   mat.setFloat("cloudCoverage", clouds.coverage);
   mat.setFloat("cloudDensity", clouds.density);
   mat.setVector4("cloudParams", new Vector4(clouds.base, clouds.top, clouds.noiseScale, clouds.wind));
-  mat.setFloat("cloudSteps", clouds.enabled ? clouds.steps : 0);
+  mat.setFloat("cloudSteps", clouds.enabled ? clouds.steps[quality] : 0);
   let time = 0;
   mat.setFloat("time", time);
-  scene.onBeforeRenderObservable.add(() => {
-    time += scene.getEngine().getDeltaTime() / 1000;
-    mat.setFloat("time", time);
-  });
 
   const sky = CreateSphere("sky", { diameter: 1000, segments: 24, sideOrientation: 1 }, scene);
   sky.material = mat;
@@ -201,5 +202,11 @@ export function createSky(scene: Scene, sunDir: Vector3, exposure: number): Mesh
   sky.alwaysSelectAsActiveMesh = true;
   sky.doNotSyncBoundingInfo = true;
   sky.renderingGroupId = 0;
-  return sky;
+  return {
+    mesh: sky,
+    update(dt: number) {
+      time += dt;
+      mat.setFloat("time", time);
+    },
+  };
 }

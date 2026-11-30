@@ -77,9 +77,12 @@ export class Game {
   private frames = 0;
   /** Dizzy easter egg: recent camera yaw samples (time, unwrapped yaw). */
   private spinLog: Array<[number, number]> = [];
+  private spinHead = 0;
   private spinYaw = 0;
   private lastCamYaw: number | null = null;
   private dizzyCooldown = 0;
+  private readonly followTargetBuf = { x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, speed: 0, runBlend: 0, grounded: true, landed: 0 };
+  private readonly onResize: () => void;
   /** Sun glint sprite on the robot's head (see render/glint.ts). */
   glint: Glints | null = null;
   /** Footprints, dust and leaves (see render/groundFx.ts). */
@@ -123,11 +126,15 @@ export class Game {
 
     this.env = createEnvironment(scene, opts.quality);
     this.robot = createRobot(scene);
-    for (const m of this.robot.meshes) this.env.addShadowCaster(m as AbstractMesh);
+    const nonCasters = new Set<AbstractMesh>(this.robot.eyes);
+    for (const m of this.robot.meshes) {
+      if (!nonCasters.has(m) && m.name !== "glint") this.env.addShadowCaster(m as AbstractMesh);
+    }
     this.animator = new RobotAnimator(this.robot);
 
     this.controller = new CharacterController(flatWorld);
     this.controller.yaw = Math.PI * 0.82; // face the camera slightly at the start — say hello
+    this.prev.yaw = this.controller.yaw;
     this.camera = new FollowCamera(scene, 0);
     this.camera.snap(this.followTarget());
     this.glint = glintConfig.enabled ? createGlints(scene, this.camera.camera, this.robot.head, this.robot.root, sunDirection()) : null;
@@ -193,12 +200,16 @@ export class Game {
       this.resolution.setScale(opts.fixedResolution);
     }
 
-    window.addEventListener("resize", () => {
+    this.onResize = () => {
       this.resolution.apply();
       engine.resize();
-    });
+    };
+    window.addEventListener("resize", this.onResize);
     // Freeze materials that never change at runtime (skips per-frame uniform re-binding work).
     for (const m of Object.values(this.robot.materials)) m.freeze();
+    for (const m of this.robot.meshes) {
+      if (m.name === "glint") m.material?.freeze();
+    }
     this.env.ground.material?.freeze();
   }
 
@@ -214,7 +225,10 @@ export class Game {
 
   /** Replace player input with a scripted sequence (benchmarks, e2e tests, attract mode). */
   runScript(steps: ScriptStep[], loop = false): ScriptedSource {
-    if (this.scripted) this.input.sources.splice(this.input.sources.indexOf(this.scripted), 1);
+    if (this.scripted) {
+      const idx = this.input.sources.indexOf(this.scripted);
+      if (idx !== -1) this.input.sources.splice(idx, 1);
+    }
     this.scripted = new ScriptedSource(steps, loop);
     this.input.add(this.scripted);
     return this.scripted;
@@ -222,7 +236,18 @@ export class Game {
 
   private followTarget() {
     const c = this.controller;
-    return { x: c.x, y: c.y, z: c.z, vx: c.vx, vz: c.vz, yaw: c.yaw, speed: c.speed, runBlend: c.runBlend, grounded: c.grounded, landed: this.landedAccum };
+    const ft = this.followTargetBuf;
+    ft.x = c.x;
+    ft.y = c.y;
+    ft.z = c.z;
+    ft.vx = c.vx;
+    ft.vz = c.vz;
+    ft.yaw = c.yaw;
+    ft.speed = c.speed;
+    ft.runBlend = c.runBlend;
+    ft.grounded = c.grounded;
+    ft.landed = this.landedAccum;
+    return ft;
   }
 
   /**
@@ -302,7 +327,7 @@ export class Game {
     ft.z = rz;
     this.camera.update(input, ft, dt);
     this.checkDizzy(dt);
-    this.env.follow(rx, ry, rz, 0);
+    this.env.follow(rx, ry, rz, 0, dt);
     if (this.groundFx) {
       if (this.landedAccum > 0.5) this.groundFx.land(this.landedAccum);
       this.groundFx.update(dt);
@@ -325,12 +350,19 @@ export class Game {
     this.lastCamYaw = y;
     this.dizzyCooldown = Math.max(0, this.dizzyCooldown - dt);
     this.spinLog.push([this.time, this.spinYaw]);
-    while (this.spinLog.length && this.time - this.spinLog[0]![0] > animTuning.dizzyWindow) this.spinLog.shift();
-    const oldest = this.spinLog[0]![1];
+    while (this.spinHead < this.spinLog.length && this.time - this.spinLog[this.spinHead]![0] > animTuning.dizzyWindow) {
+      this.spinHead++;
+    }
+    if (this.spinHead > 64 && this.spinHead * 2 >= this.spinLog.length) {
+      this.spinLog = this.spinLog.slice(this.spinHead);
+      this.spinHead = 0;
+    }
+    const oldest = this.spinLog[this.spinHead]![1];
     if (this.dizzyCooldown === 0 && this.spinYaw - oldest >= animTuning.dizzyRotation) {
       this.animator.dizzy();
       this.dizzyCooldown = animTuning.dizzyCooldown;
       this.spinLog.length = 0;
+      this.spinHead = 0;
     }
   }
 
@@ -350,6 +382,8 @@ export class Game {
   }
 
   dispose(): void {
+    window.removeEventListener("resize", this.onResize);
+    this.sound.dispose();
     this.input.dispose();
     this.engine.dispose();
   }

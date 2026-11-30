@@ -122,6 +122,7 @@ export function mountHud(): Hud {
   const pauseScreen = h("div", "pause");
   pauseScreen.hidden = true;
   pauseScreen.setAttribute("role", "dialog");
+  pauseScreen.setAttribute("aria-modal", "true");
   pauseScreen.setAttribute("aria-label", "Paused");
   const card = h("div", "pause__card");
   const resumeBtn = h("button", "pause__resume", "Resume");
@@ -153,7 +154,8 @@ export function mountHud(): Hud {
       ownUnlock = true;
       document.exitPointerLock();
     }
-    if (!on) resumeBtn.blur();
+    if (on) resumeBtn.focus();
+    else resumeBtn.blur();
   };
   pauseBtn.addEventListener("click", () => setPaused(!paused));
   const syncMute = () => {
@@ -172,9 +174,12 @@ export function mountHud(): Hud {
   pauseScreen.addEventListener("pointerdown", (e) => {
     if (e.target === pauseScreen) setPaused(false);
   });
+  const isEditable = (target: EventTarget | null) =>
+    target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable);
   window.addEventListener("keydown", (e) => {
-    if (e.code === "KeyT" && !e.repeat && !(e.target instanceof HTMLInputElement)) panel.toggle();
-    if (e.code === "KeyM" && !e.repeat && !(e.target instanceof HTMLInputElement)) toggleMute();
+    const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
+    if (e.code === "KeyT" && noMod && !e.repeat && !isEditable(e.target)) panel.toggle();
+    if (e.code === "KeyM" && noMod && !e.repeat && !isEditable(e.target)) toggleMute();
     if (e.code === "Escape" && !e.repeat) {
       if (panel.isOpen) panel.close();
       // A pointer-lock release already paused on this very press: don't flip it back.
@@ -197,10 +202,15 @@ export function mountHud(): Hud {
       setTimeout(() => document.getElementById("loader")?.remove(), 900);
       // Hide the controls hint once the player has clearly figured things out.
       let moved = 0;
-      game.onFrame.push((dt) => {
+      const trackHint = (dt: number) => {
         if (game.controller.speed > 0.5) moved += dt;
-        if (moved > 2.5) hint.classList.add("is-hidden");
-      });
+        if (moved > 2.5) {
+          hint.classList.add("is-hidden");
+          const idx = game.onFrame.indexOf(trackHint);
+          if (idx !== -1) game.onFrame.splice(idx, 1);
+        }
+      };
+      game.onFrame.push(trackHint);
       startPerfOverlay(game, perf);
       gameRef = game;
       syncMute();
@@ -232,8 +242,9 @@ function startPerfOverlay(game: Game, el: HTMLElement): void {
   let last = performance.now();
   let lastPaint = last;
   const tick = (now: number) => {
-    intervals.push(now - last);
+    const dt = now - last;
     last = now;
+    if (!document.hidden && dt > 0 && dt < 250) intervals.push(dt);
     if (now - lastPaint >= 500 && intervals.length > 0) {
       lastPaint = now;
       const sum = intervals.reduce((a, b) => a + b, 0);
@@ -408,7 +419,7 @@ function renderVersion(v: ManifestVersion, latest: number): HTMLLIElement {
   top.append(num, meta, play);
   li.append(top, h("p", "tt__summary", v.summary));
 
-  if (v.changes.length) {
+  if (v.changes.length || v.fixes.length) {
     const ul = h("ul", "tt__changes");
     for (const c of v.changes) ul.append(h("li", "", c));
     for (const f of v.fixes) ul.append(h("li", "is-fix", `Fixed: ${f}`));

@@ -40,8 +40,8 @@ export const clouds = {
   noiseScale: 0.00055,
   /** Drift speed in m/s. */
   wind: 14,
-  /** Ray-march samples through the slab. */
-  steps: 28,
+  /** Ray-march samples through the slab per quality tier. */
+  steps: { low: 8, medium: 16, high: 28 },
 } as const;
 
 export const lighting = {

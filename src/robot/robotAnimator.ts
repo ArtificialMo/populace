@@ -10,6 +10,12 @@ import { gait as GAIT, type GaitStyle } from "../config/gaits.ts";
 type GaitNumbers = GaitStyle;
 /** Ease for the swing phase: k = 1 is a plain smoothstep curve; k > 1 holds at the ends. */
 const easeSwing = (u: number, k: number) => (u < 0.5 ? 0.5 * Math.pow(2 * u, k) : 1 - 0.5 * Math.pow(2 - 2 * u, k));
+const LEGS_AIR: ReadonlyArray<readonly [number, number]> = [
+  [0.07, 0.17],
+  [-0.09, 0.08],
+];
+const ANT_W_BASE = [0.25, 0.2, 0.15] as const;
+const ANT_W_TIP = [0.0, 0.2, 0.35] as const;
 
 /**
  * Procedural animation: everything is derived from the controller's physical
@@ -144,9 +150,11 @@ export class RobotAnimator {
     const wHuman = clamp01(g.human);
     const wParam = 1 - wHuman;
     const paramStride = lerp(A.walkStride, A.runStride, run) * g.stride;
-    const stride =
+    const stride = Math.max(
+      1e-3,
       (wParam > 0.001 ? wParam * paramStride : 0) +
-      (wHuman > 0.001 ? wHuman * humanStride(speed, run, movement.walkSpeed) : 0);
+        (wHuman > 0.001 ? wHuman * humanStride(speed, run, movement.walkSpeed) : 0),
+    );
     const targetAmp = s.grounded ? smoothstep(0.02, 0.7, speed) : 0;
     this.amp = damp(this.amp, targetAmp, targetAmp > this.amp ? 12 : 7, dt);
     if (s.grounded) this.phase = (this.phase + (speed / stride) * dt) % 1;
@@ -353,13 +361,9 @@ export class RobotAnimator {
     r.spine.scaling.set(sxz / Math.sqrt(Math.max(0.5, 1 + airStretch)), sy, sxz / Math.sqrt(Math.max(0.5, 1 + airStretch)));
 
     // ---- Legs: 3D IK in pelvis space; in the air, blend to a tucked jump pose ----
-    const legsAir: Array<[number, number]> = [
-      [0.07, 0.17],
-      [-0.09, 0.08],
-    ];
     for (let i = 0; i < 2; i++) {
       const f = pose.feet[i]!;
-      const air = legsAir[i] as [number, number];
+      const air = LEGS_AIR[i]!;
       const tgt = this.footTmp;
       tgt.x = f.x;
       tgt.z = lerp(f.z, air[0], airW);
@@ -490,10 +494,8 @@ export class RobotAnimator {
     r.antennaCoil.rotation.set(ap * 0.35, 0, ar * 0.35);
     // Spread the bend over the segments: base carries the sway, upper segments the whip.
     const segs = r.antennaSegments;
-    const wBase = [0.25, 0.2, 0.15];
-    const wTip = [0.0, 0.2, 0.35];
     for (let i = 0; i < segs.length; i++) {
-      segs[i]!.rotation.set(ap * wBase[i]! + (tp - ap) * wTip[i]! * 2.2, 0, ar * wBase[i]! + (tr - ar) * wTip[i]! * 2.2);
+      segs[i]!.rotation.set(ap * ANT_W_BASE[i]! + (tp - ap) * ANT_W_TIP[i]! * 2.2, 0, ar * ANT_W_BASE[i]! + (tr - ar) * ANT_W_TIP[i]! * 2.2);
     }
 
     // ---- Eyes: blinks and expressions ----

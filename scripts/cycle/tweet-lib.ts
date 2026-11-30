@@ -59,9 +59,9 @@ export function composeThread(r: Release, o: ComposeOptions): string[] {
 
 function fit(t: string): string {
   if (tweetLength(t) <= TWEET_LIMIT) return t;
-  let s = t;
-  while (tweetLength(s + "…") > TWEET_LIMIT) s = s.slice(0, -1);
-  return s + "…";
+  const chars = [...t];
+  while (chars.length > 0 && tweetLength(chars.join("") + "…") > TWEET_LIMIT) chars.pop();
+  return chars.join("") + "…";
 }
 
 function pack(tweets: string[], title: string, items: string[], sep = "\n"): void {
@@ -70,7 +70,7 @@ function pack(tweets: string[], title: string, items: string[], sep = "\n"): voi
   let first = true;
   for (const item of items) {
     const candidate = cur + (first ? "" : sep) + item;
-    if (tweetLength(candidate) > TWEET_LIMIT) {
+    if (!first && tweetLength(candidate) > TWEET_LIMIT) {
       tweets.push(fit(cur));
       cur = item;
     } else cur = candidate;

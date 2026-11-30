@@ -25,6 +25,7 @@ if (values.live && (dry || values.fixture || !process.env.X_BEARER_TOKEN)) {
 }
 const latest = latestPublished();
 const next = Number(values.version ?? (latest?.version ?? 0) + 1);
+if (!Number.isInteger(next) || next < 1) throw new Error(`Invalid --version: ${values.version}`);
 const dir = join(ROOT, ".cycle", pad(next));
 mkdirSync(dir, { recursive: true });
 
@@ -35,9 +36,10 @@ if (fixture) {
   replies = JSON.parse(readFileSync(fixture, "utf8")) as XReply[];
 } else {
   if (!latest?.tweet.id) throw new Error("latest published release has no tweet id");
-  replies = await fetchReplies(latest.tweet.id, cfg.x.maxRepliesToFetch);
-  // Only count replies made during the voting window.
+  // Only count replies made during the voting window; pass end_time so post-window replies cannot crowd out valid votes.
   const closes = Date.parse(latest.publishedAt!) + cfg.votingPeriodHours * 3_600_000;
+  const endTime = closes < Date.now() - 15_000 ? new Date(closes).toISOString() : undefined;
+  replies = await fetchReplies(latest.tweet.id, cfg.x.maxRepliesToFetch, endTime);
   replies = replies.filter((r) => Date.parse(r.createdAt) <= closes);
 }
 writeFileSync(join(dir, "replies.json"), JSON.stringify(replies, null, 2));

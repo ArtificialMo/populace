@@ -21,7 +21,14 @@ export class InputManager {
 
   update(dt: number): InputFrame {
     const f = this.frame;
-    Object.assign(f, emptyInput());
+    f.moveX = 0;
+    f.moveY = 0;
+    f.sprint = 0;
+    f.lookYaw = 0;
+    f.lookPitch = 0;
+    f.zoom = 0;
+    f.jumpPressed = false;
+    f.jumpHeld = false;
     if (!this.enabled) return f;
     for (const s of this.sources) s.poll(f, dt);
     const len = Math.hypot(f.moveX, f.moveY);

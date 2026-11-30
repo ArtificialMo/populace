@@ -27,4 +27,20 @@ describe("tweet composition", () => {
     expect(thread[1]).toContain("contributor link in bio");
     expect(thread.at(-1)).toContain("past versions");
   });
+
+  it("never splits UTF-16 surrogate pairs or emits an orphan header tweet", () => {
+    const r: Release = {
+      ...base,
+      version: 13,
+      title: "Emoji Test",
+      changes: ["🚀".repeat(150)],
+      credits: [],
+    };
+    const thread = composeThread(r, { votingHours: 12 });
+    for (const t of thread) {
+      expect(tweetLength(t)).toBeLessThanOrEqual(TWEET_LIMIT);
+      expect(t).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+      expect(t.trim()).not.toBe("What changed:");
+    }
+  });
 });

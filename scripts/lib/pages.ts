@@ -12,13 +12,15 @@ export interface Deployment {
   url: string;
   environment: string;
   created_on: string;
+  latest_stage?: { status?: string };
   deployment_trigger?: { metadata?: { commit_hash?: string; commit_message?: string; branch?: string } };
 }
 
 export function deploy(project: string, branch: string, commit: string, message: string): string {
   requireEnv("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID");
+  const npx = process.platform === "win32" ? "npx.cmd" : "npx";
   const out = execFileSync(
-    "npx",
+    npx,
     ["wrangler", "pages", "deploy", join(ROOT, "site"), "--project-name", project, "--branch", branch, "--commit-hash", commit, "--commit-message", message.slice(0, 300), "--commit-dirty=true"],
     { cwd: ROOT, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" } },
   );
@@ -31,6 +33,7 @@ export function deploy(project: string, branch: string, commit: string, message:
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const e = requireEnv("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID");
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${e.CLOUDFLARE_ACCOUNT_ID}${path}`, {
+    signal: AbortSignal.timeout(30_000),
     ...init,
     headers: { authorization: `Bearer ${e.CLOUDFLARE_API_TOKEN}`, "content-type": "application/json", ...(init.headers ?? {}) },
   });

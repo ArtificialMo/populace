@@ -29,24 +29,50 @@ const { values } = parseArgs({
 const REPO = values.repo!;
 // Limits come from the trusted checkout running this script, never from the candidate.
 const cfg = loadConfig();
-const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+const git = (...args: string[]) =>
+  execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 const errors: string[] = [];
 const fail = (m: string) => errors.push(m);
 
-const changed = git("diff", "--name-only", `${values.base}...HEAD`).split("\n").filter(Boolean);
-const numstat = git("diff", "--numstat", `${values.base}...HEAD`).split("\n").filter(Boolean);
-const diffLines = numstat.reduce((a, l) => a + (Number(l.split("\t")[0]) || 0) + (Number(l.split("\t")[1]) || 0), 0);
+const matchPath = (f: string, rule: string) => (rule.endsWith("/") ? f.startsWith(rule) : f === rule);
+
+// Parse raw diff with NUL delimiters to inspect file modes (reject symlinks/submodules) and exact paths.
+const rawTokens = git("diff", "--raw", "--no-renames", "-z", `${values.base}...HEAD`).split("\0").filter(Boolean);
+const changed: string[] = [];
+for (let i = 0; i < rawTokens.length; i += 2) {
+  const meta = rawTokens[i]!;
+  const file = rawTokens[i + 1];
+  if (!file) continue;
+  changed.push(file);
+  const parts = meta.replace(/^:/, "").split(" ");
+  const newMode = parts[1] ?? "";
+  if (newMode === "120000") fail(`symlink not allowed: ${file}`);
+  else if (newMode === "160000") fail(`gitlink/submodule not allowed: ${file}`);
+}
+
+const numstat = git("diff", "--numstat", "--no-renames", `${values.base}...HEAD`).split("\n").filter(Boolean);
+const ALLOWED_BINARY_EXT = /\.(png|jpg|jpeg|webp|avif|svg|glb|gltf|ktx2|ogg|mp3|wav|woff2)$/i;
+let diffLines = 0;
+for (const l of numstat) {
+  const [ins, del, file = ""] = l.split("\t");
+  if (ins === "-" && del === "-") {
+    if (!ALLOWED_BINARY_EXT.test(file)) fail(`disallowed binary file modified/added: ${file}`);
+  } else {
+    diffLines += (Number(ins) || 0) + (Number(del) || 0);
+  }
+}
 
 // 1. Paths
 for (const f of changed) {
-  if (cfg.safety.protectedPaths.some((p) => f === p || f.startsWith(p))) fail(`protected path modified: ${f}`);
-  else if (!cfg.safety.allowedPaths.some((p) => f === p || f.startsWith(p))) fail(`path outside the allowed set: ${f}`);
+  if (cfg.safety.protectedPaths.some((p) => matchPath(f, p))) fail(`protected path modified: ${f}`);
+  else if (!cfg.safety.allowedPaths.some((p) => matchPath(f, p))) fail(`path outside the allowed set: ${f}`);
 }
 if (changed.length > cfg.safety.maxChangedFiles) fail(`too many changed files: ${changed.length} > ${cfg.safety.maxChangedFiles}`);
 if (diffLines > cfg.safety.maxDiffLines) fail(`diff too large: ${diffLines} lines > ${cfg.safety.maxDiffLines}`);
 
-// 2. Published history is immutable
-for (const f of changed.filter((f) => /^releases\/\d{3,}\.json$/.test(f))) {
+// 2. Published history is immutable, and at most one new draft release may be changed
+const changedReleases = changed.filter((f) => /^releases\/\d{3,}\.json$/.test(f));
+for (const f of changedReleases) {
   let before: Release | null = null;
   try {
     before = JSON.parse(git("show", `${values.base}:${f}`)) as Release;
@@ -55,16 +81,32 @@ for (const f of changed.filter((f) => /^releases\/\d{3,}\.json$/.test(f))) {
   }
   if (before && before.status === "published") fail(`published release metadata may not be changed by the cycle: ${f}`);
 }
+if (changedReleases.length > 1) fail(`at most one release file may be modified per cycle, got: ${changedReleases.join(", ")}`);
 
 // 3. The new release
-const releases = readdirSync(join(REPO, "releases"))
+const releaseFiles = readdirSync(join(REPO, "releases"))
   .filter((f) => /^\d{3,}\.json$/.test(f))
-  .map((f) => JSON.parse(readFileSync(join(REPO, "releases", f), "utf8")) as Release)
-  .sort((a, b) => a.version - b.version);
-const draft = releases.at(-1)!;
+  .map((f) => ({ file: `releases/${f}`, data: JSON.parse(readFileSync(join(REPO, "releases", f), "utf8")) as Release }))
+  .sort((a, b) => a.data.version - b.data.version);
+const draftEntry = releaseFiles.at(-1)!;
+const draft = draftEntry.data;
+const latestPub = releaseFiles.filter((r) => r.data.status === "published").at(-1)?.data;
+if (draftEntry.file !== `releases/${pad(draft.version)}.json`) {
+  fail(`release filename mismatch: ${draftEntry.file} has version ${draft.version}`);
+}
+if (latestPub && draft.version !== latestPub.version + 1) {
+  fail(`new release #${pad(draft.version)} must immediately follow published #${pad(latestPub.version)}`);
+}
 const errs = validateRelease(draft);
 errs.forEach((e) => fail(`releases/${pad(draft.version)}.json: ${e}`));
-const textFields = [draft.title, draft.summary, ...draft.changes, ...draft.fixes, ...draft.winners.map((w) => w.summary)];
+const textFields = [
+  draft.title,
+  draft.summary,
+  ...draft.changes,
+  ...draft.fixes,
+  ...draft.winners.map((w) => w.summary),
+  ...draft.credits.map((c) => c.reason),
+];
 for (const t of textFields) {
   if (/https?:\/\/|www\.|\[link\]/i.test(t)) fail(`release text may not contain links: "${t.slice(0, 60)}"`);
   if (/@\w/.test(t)) fail(`release text may not contain @mentions (use credits): "${t.slice(0, 60)}"`);
@@ -76,11 +118,11 @@ if (draft.status !== "draft") fail(`new release must be status "draft" (release 
 const triagePath = values.triage ?? join(REPO, ".cycle", pad(draft.version), "triage.json");
 if (existsSync(triagePath)) {
   const triage = JSON.parse(readFileSync(triagePath, "utf8")) as {
-    proposals: Array<{ primary: { id: string; author: string }; supporters: Array<{ id: string; author: string }> }>;
+    proposals?: Array<{ primary: { id: string; author: string }; supporters: Array<{ id: string; author: string }> }>;
   };
   const participants = new Map<string, Set<string>>();
-  for (const p of triage.proposals)
-    for (const x of [p.primary, ...p.supporters]) {
+  for (const p of triage.proposals ?? [])
+    for (const x of [p.primary, ...(p.supporters ?? [])]) {
       const k = x.author.toLowerCase();
       if (!participants.has(k)) participants.set(k, new Set());
       participants.get(k)!.add(x.id);
@@ -94,14 +136,22 @@ if (existsSync(triagePath)) {
   fail(`credits/winners present but no triage file at ${triagePath}`);
 }
 
-// 5. Source code red flags in added lines
-const added = git("diff", "-U0", `${values.base}...HEAD`, "--", "src", "public", "index.html")
+// 5. Source code red flags in added lines (including tests/)
+const added = git("diff", "-U0", `${values.base}...HEAD`, "--", "src", "public", "index.html", "tests")
   .split("\n")
   .filter((l) => l.startsWith("+") && !l.startsWith("+++"));
-const ALLOWED_HOSTS = /https:\/\/(x\.com|twitter\.com)\//;
+const ALLOWED_URL = /^https:\/\/(x\.com|twitter\.com|populace\.fun)(\/|$)/i;
 for (const l of added) {
-  if (/https?:\/\//.test(l) && !ALLOWED_HOSTS.test(l)) fail(`new external URL in source: ${l.slice(0, 120)}`);
-  if (/\beval\s*\(|new\s+Function\s*\(|document\.cookie|sendBeacon|importScripts\s*\(|WebSocket\s*\(|RTCPeerConnection/.test(l)) fail(`forbidden API in source: ${l.slice(0, 120)}`);
+  for (const m of l.matchAll(/(?:https?|wss?):\/\/[^\s"'`<>)}\]]+/gi)) {
+    if (!ALLOWED_URL.test(m[0])) fail(`new external URL in source: ${m[0].slice(0, 120)}`);
+  }
+  if (
+    /\beval\s*\(|new\s+Function\s*\(|\[["'`]eval["'`]\]|document\.cookie|sendBeacon|importScripts\s*\(|WebSocket\s*\(|EventSource\s*\(|RTCPeerConnection|XMLHttpRequest\b|createElement\s*\(\s*["'`]script["'`]/i.test(
+      l,
+    )
+  ) {
+    fail(`forbidden API in source: ${l.slice(0, 120)}`);
+  }
 }
 
 console.log(`policy: ${changed.length} files, ${diffLines} diff lines, release #${pad(draft.version)}`);

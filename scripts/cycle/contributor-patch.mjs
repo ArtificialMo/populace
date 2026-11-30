@@ -24,14 +24,24 @@ async function request(path, body) {
   return response.json();
 }
 const { id } = await request("jobs", { version: Number(version), base, brief, triage });
+if (typeof id !== "string" || !/^[0-9a-f-]{16,64}$/i.test(id)) throw new Error("Contributor queue returned an invalid assignment id.");
 console.log(`Queued coding assignment ${id}`);
 const deadline = Date.now() + 100 * 60_000;
+let consecutiveErrors = 0;
 while (Date.now() < deadline) {
-  const result = await request(`jobs/${id}`);
-  if (result.patch && result.base === base) {
-    writeFileSync(output, result.patch);
-    console.log("Received a volunteer coding patch.");
-    process.exit(0);
+  try {
+    const result = await request(`jobs/${encodeURIComponent(id)}`);
+    consecutiveErrors = 0;
+    if (typeof result.patch === "string" && result.patch.length > 0 && result.base === base) {
+      if (Buffer.byteLength(result.patch) > 256_000) throw new Error("Volunteer patch exceeded maximum allowed size.");
+      writeFileSync(output, result.patch);
+      console.log("Received a volunteer coding patch.");
+      process.exit(0);
+    }
+  } catch (err) {
+    consecutiveErrors++;
+    console.warn(`Polling error (${consecutiveErrors}/5): ${err instanceof Error ? err.message : String(err)}`);
+    if (consecutiveErrors >= 5) throw err;
   }
   await wait(60_000);
 }

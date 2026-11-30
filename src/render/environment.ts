@@ -35,8 +35,8 @@ export interface Environment {
   ground: Mesh;
   blob: Mesh;
   environmentTexture: BaseTexture | null;
-  /** Re-centre the world around the player (endless plane, shadow frustum, contact blob). */
-  follow(x: number, y: number, z: number, groundY: number): void;
+  /** Re-centre the world around the player (endless plane, shadow frustum, contact blob) and advance sky time. */
+  follow(x: number, y: number, z: number, groundY: number, dt?: number): void;
   addShadowCaster(mesh: AbstractMesh): void;
 }
 
@@ -62,7 +62,8 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
   ip.contrast = lighting.contrast;
 
   const toSun = sunDirection();
-  const sky = createSky(scene, toSun, lighting.exposure);
+  const skyObj = createSky(scene, toSun, lighting.exposure, quality);
+  const sky = skyObj.mesh;
 
   // --- Lights ---
   const sun = new DirectionalLight("sun", toSun.scale(-1), scene);
@@ -172,7 +173,8 @@ export function createEnvironment(scene: Scene, quality: QualityTier): Environme
     ground,
     blob,
     environmentTexture,
-    follow(x, y, z, groundY) {
+    follow(x, y, z, groundY, dt = 0) {
+      if (dt > 0) skyObj.update(dt);
       // Snap the ground to whole tiles so the texture appears world-fixed.
       ground.position.x = Math.round(x / TILE) * TILE;
       ground.position.z = Math.round(z / TILE) * TILE;
@@ -266,11 +268,14 @@ function makeFloorNormal(scene: Scene, px: number): DynamicTexture {
     }
     return g;
   };
+  const groove1D = new Float32Array(px);
+  for (let i = 0; i < px; i++) groove1D[i] = groove(i);
   const height = new Float32Array(px * px);
   for (let y = 0; y < px; y++) {
-    const gy = groove(y);
+    const gy = groove1D[y]!;
+    const row = y * px;
     for (let x = 0; x < px; x++) {
-      height[y * px + x] = Math.max(groove(x), gy) * floor.lineHeight;
+      height[row + x] = Math.max(groove1D[x]!, gy) * floor.lineHeight;
     }
   }
   const img = ctx.createImageData(px, px);

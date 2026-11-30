@@ -30,6 +30,7 @@ import { composeThread } from "../cycle/tweet-lib.ts";
 const { values } = parseArgs({
   options: {
     "dry-run": { type: "boolean", default: false },
+    live: { type: "boolean", default: false },
     "skip-tweet": { type: "boolean", default: false },
     "browser-verify": { type: "boolean", default: false },
     "allow-dirty": { type: "boolean", default: false },
@@ -39,7 +40,10 @@ const { values } = parseArgs({
   },
 });
 const cfg = loadConfig();
-const dry = isDryRun() || values["dry-run"] || cfg.dryRun;
+if (values.live && (values["dry-run"] || isDryRun())) {
+  throw new Error("--live cannot be combined with --dry-run or DRY_RUN=1");
+}
+const dry = values.live ? false : isDryRun() || values["dry-run"] || cfg.dryRun;
 const node = (script: string, ...args: string[]) =>
   execFileSync(process.execPath, [join(ROOT, script), ...args], { cwd: ROOT, stdio: "inherit", env: process.env });
 const sh = (cmd: string) => execSync(cmd, { cwd: ROOT, stdio: "inherit", env: process.env });
@@ -69,6 +73,8 @@ const release: Release = { ...draft, status: "published", publishedAt: new Date(
 writeRelease(release);
 
 let productionDeployed = false;
+let productionVerified = false;
+let previousProdId: string | null = null;
 const restore = () => {
   writeRelease(original);
   console.error(`restored releases/${N}.json to draft`);
@@ -108,10 +114,19 @@ try {
 
     // 7. production
     step(7, "production deploy + verify");
+    try {
+      const existing = (await listProductionDeployments(cfg.site.pagesProject))
+        .filter((d) => !d.latest_stage?.status || d.latest_stage.status === "success")
+        .sort((a, b) => b.created_on.localeCompare(a.created_on));
+      previousProdId = existing[0]?.id ?? null;
+    } catch {
+      previousProdId = null;
+    }
     deploy(cfg.site.pagesProject, cfg.site.productionBranch, commit, `Release #${N}: ${draft.title}`);
     productionDeployed = true;
     await new Promise((r) => setTimeout(r, 10_000)); // let the edge pick up the new deployment
     node("scripts/release/verify.ts", "--url", brand.siteUrl, "--version", String(draft.version));
+    productionVerified = true;
   }
 
   // 8. announce
@@ -121,12 +136,20 @@ try {
   if (!dry && !values["skip-tweet"]) {
     let replyTo: string | undefined;
     for (const [i, t] of thread.entries()) {
-      const id = await postTweet(t, replyTo, i === 0 ? values.video : undefined);
-      if (!replyTo) {
-        release.tweet = { id, url: `https://x.com/${brand.xHandle}/status/${id}` };
-        writeRelease(release); // persist immediately: the cycle collects replies to this post
+      try {
+        const id = await postTweet(t, replyTo, i === 0 ? values.video : undefined);
+        if (!replyTo) {
+          release.tweet = { id, url: `https://x.com/${brand.xHandle}/status/${id}` };
+          writeRelease(release); // persist immediately: the cycle collects replies to this post
+        }
+        replyTo = id;
+      } catch (tweetErr) {
+        if (replyTo) {
+          console.error(`warning: thread reply ${i + 1}/${thread.length} failed after root tweet was posted: ${(tweetErr as Error).message}`);
+          break;
+        }
+        throw tweetErr;
       }
-      replyTo = id;
     }
     console.log(`announced: ${release.tweet.url}`);
   }
@@ -134,7 +157,13 @@ try {
   // 9. finalize
   step(9, "finalize (versions.json with post link)");
   node("scripts/site/assemble.ts");
-  if (!dry) deploy(cfg.site.pagesProject, cfg.site.productionBranch, commit, `Release #${N} metadata`);
+  if (!dry) {
+    try {
+      deploy(cfg.site.pagesProject, cfg.site.productionBranch, commit, `Release #${N} metadata`);
+    } catch (finErr) {
+      console.error(`warning: finalize metadata deploy failed (release is already live): ${(finErr as Error).message}`);
+    }
+  }
   writeFileSync(join(ROOT, ".release-summary.md"), `Released #${N}: ${release.title}\n\n${release.tweet.url ?? "(not announced)"}\n`);
   if (dry) {
     restore();
@@ -142,11 +171,15 @@ try {
   } else console.log(`\nreleased #${N} ✔`);
 } catch (err) {
   console.error(`\nrelease failed: ${(err as Error).message}`);
-  if (productionDeployed) {
+  if (productionDeployed && !productionVerified && !release.tweet.id) {
     console.error("rolling production back to the previous deployment…");
     try {
-      const ds = (await listProductionDeployments(cfg.site.pagesProject)).sort((a, b) => b.created_on.localeCompare(a.created_on));
-      if (ds[1]) await rollbackTo(cfg.site.pagesProject, ds[1].id);
+      const targetId =
+        previousProdId ??
+        (await listProductionDeployments(cfg.site.pagesProject))
+          .filter((d) => !d.latest_stage?.status || d.latest_stage.status === "success")
+          .sort((a, b) => b.created_on.localeCompare(a.created_on))[1]?.id;
+      if (targetId) await rollbackTo(cfg.site.pagesProject, targetId);
       console.error("rollback complete");
     } catch (e) {
       console.error(`ROLLBACK FAILED — run scripts/release/rollback.ts manually: ${(e as Error).message}`);

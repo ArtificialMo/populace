@@ -33,7 +33,7 @@ export interface Proposal {
 
 // ---------------------------------------------------------------- sanitising
 
-const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F­͏؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￻]|\uDB40[\uDC00-\uDDEF]/g;
+const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFFB]|\uDB40[\uDC00-\uDDEF]/g;
 
 /** Normalise and neutralise text: NFKC, strip invisible/bidi/tag chars, drop leading @mentions, replace links. */
 export function sanitize(raw: string, maxLen = 400): string {
@@ -150,7 +150,7 @@ export const jaccard = (a: Set<string>, b: Set<string>) => {
  * The most-liked comment in a cluster is its primary (credited first).
  */
 export function rank(comments: Comment[], similarity = 0.5): Proposal[] {
-  const eligible = comments.filter((c) => c.weight > 0).sort((a, b) => b.likes - a.likes);
+  const eligible = comments.filter((c) => c.weight > 0).sort((a, b) => b.likes * b.weight - a.likes * a.weight || b.likes - a.likes);
   const clusters: Array<{ toks: Set<string>; items: Comment[] }> = [];
   for (const c of eligible) {
     const t = tokens(c.text);
@@ -160,9 +160,16 @@ export function rank(comments: Comment[], similarity = 0.5): Proposal[] {
   }
   const proposals = clusters.map((cl) => {
     const primary = cl.items[0]!;
-    const authors = new Set(cl.items.map((i) => i.author.toLowerCase()));
+    const authorWeights = new Map<string, number>();
+    for (const i of cl.items) {
+      const k = i.author.toLowerCase();
+      authorWeights.set(k, Math.max(authorWeights.get(k) ?? 0, i.weight));
+    }
+    const primaryKey = primary.author.toLowerCase();
+    let supporterBonus = 0;
+    for (const [k, w] of authorWeights) if (k !== primaryKey) supporterBonus += 0.5 * w;
     const likes = cl.items.reduce((a, i) => a + i.likes, 0);
-    const score = cl.items.reduce((a, i) => a + i.likes * i.weight, 0) + 0.5 * (authors.size - 1);
+    const score = cl.items.reduce((a, i) => a + i.likes * i.weight, 0) + supporterBonus;
     return {
       rank: 0,
       kind: primary.kind,
@@ -190,7 +197,7 @@ export interface Selection {
 export function select(ps: Proposal[], maxFeatures: number, maxFixes: number, minLikes: number): Selection {
   const atCutoff = (items: Proposal[], limit: number): Proposal[] => {
     const cutoff = items[limit - 1];
-    return cutoff ? items.filter((item, index) => index < limit || item.likes === cutoff.likes) : items.slice(0, limit);
+    return cutoff ? items.filter((item, index) => index < limit || item.score === cutoff.score) : items.slice(0, limit);
   };
   return {
     features: atCutoff(ps.filter((p) => p.kind === "feature" && p.likes >= minLikes), maxFeatures),

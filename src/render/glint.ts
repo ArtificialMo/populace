@@ -292,7 +292,8 @@ export function createGlints(scene: Scene, camera: TargetCamera, head: Transform
         if (e > top) {
           top = e;
           // Mirror point: where the face's normal equals H (spherical-cap approximation).
-          H.subtractToRef(n.scale(hn), tangent);
+          tmp.copyFrom(n).scaleInPlace(hn);
+          H.subtractToRef(tmp, tangent);
           tangent.scaleInPlace(f.halfSize / Math.sin(f.spread));
           const len = tangent.length();
           if (len > f.halfSize) tangent.scaleInPlace(f.halfSize / len);

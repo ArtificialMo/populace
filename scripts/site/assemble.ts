@@ -36,9 +36,15 @@ const N = pad(current.version);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-// Latest at "/" and at its permanent path.
+// Latest at "/" and at its permanent path (excluding site-global pages from per-version snapshots).
 cpSync(dist, out, { recursive: true });
-cpSync(dist, join(out, "v", N), { recursive: true });
+cpSync(dist, join(out, "v", N), {
+  recursive: true,
+  filter: (src) => {
+    const rel = src.slice(dist.length).replace(/^[\\/]/, "").replace(/\\/g, "/");
+    return rel !== "_redirects" && rel !== "_headers" && !rel.startsWith("compute") && !rel.startsWith("social");
+  },
+});
 
 // Optional: older versions from a local archive mirror (tests, previews, R2-less hosting).
 const archiveV = join(resolve(values.archive!), "v");
@@ -105,8 +111,9 @@ function historyPage(m: VersionsManifest): string {
     .map((v) => {
       const href = v.version === m.latest ? "/" : v.path;
       const winners = v.winners.map((w) => `<li>♥ ${w.likes} — ${esc(w.summary)} (@${esc(w.author)})</li>`).join("");
+      const safeTweet = v.tweetUrl && /^https:\/\/(x|twitter)\.com\//i.test(v.tweetUrl) ? v.tweetUrl : null;
       return `<section class="v"><h2><span class="n">#${pad(v.version)}</span>${esc(v.title)}</h2>
-<p class="meta">${v.publishedAt ? esc(new Date(v.publishedAt).toUTCString().slice(5, 16)) : "In development"}${v.tweetUrl ? ` · <a href="${esc(v.tweetUrl)}" rel="noopener">original post</a>` : ""}</p>
+<p class="meta">${v.publishedAt ? esc(new Date(v.publishedAt).toUTCString().slice(5, 16)) : "In development"}${safeTweet ? ` · <a href="${esc(safeTweet)}" rel="noopener noreferrer">original post</a>` : ""}</p>
 <p>${esc(v.summary)}</p><ul>${v.changes.map((c) => `<li>${esc(c)}</li>`).join("")}${v.fixes.map((c) => `<li>Fixed: ${esc(c)}</li>`).join("")}</ul>
 ${winners ? `<p class="meta">Winning suggestions</p><ul>${winners}</ul>` : ""}
 <p><a class="btn" href="${href}">Play #${pad(v.version)}</a></p></section>`;

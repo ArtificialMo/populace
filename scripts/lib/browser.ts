@@ -23,6 +23,34 @@ export const WEBGPU_ARGS = IS_LINUX
     ]
   : ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"];
 
+const SAFE_ENV_KEYS = new Set([
+  "PATH",
+  "HOME",
+  "USERPROFILE",
+  "LOCALAPPDATA",
+  "APPDATA",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "SYSTEMROOT",
+  "COMSPEC",
+  "DISPLAY",
+  "WAYLAND_DISPLAY",
+  "LANG",
+  "LC_ALL",
+  "VK_ICD_FILENAMES",
+  "DBUS_SESSION_BUS_ADDRESS",
+]);
+
+function sanitizedBrowserEnv(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    if (SAFE_ENV_KEYS.has(k) || SAFE_ENV_KEYS.has(k.toUpperCase()) || k.startsWith("XDG_")) out[k] = v;
+  }
+  return out;
+}
+
 export async function launch(headless = true): Promise<Browser> {
   // CHROMIUM_PATH overrides; otherwise use a preinstalled Chromium when present (sandboxed dev containers).
   const fallback = "/opt/pw-browsers/chromium";
@@ -30,7 +58,8 @@ export async function launch(headless = true): Promise<Browser> {
   // Point the Vulkan loader at Chromium's bundled SwiftShader ICD. Without this the system
   // loader may pick a driver lacking VK_KHR_surface, ANGLE-on-Vulkan fails, the GPU process
   // restarts in a loop and every WebGPU canvas loses its device.
-  const env: Record<string, string> = { ...(process.env as Record<string, string>) };
+  // Use an explicit allowlist so production secrets in CI never leak into the Chromium process.
+  const env = sanitizedBrowserEnv();
   const exe = executablePath ?? chromium.executablePath();
   if (IS_LINUX) try {
     const icd = join(dirname(realpathSync(exe)), "vk_swiftshader_icd.json");

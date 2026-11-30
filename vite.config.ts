@@ -66,6 +66,16 @@ export default defineConfig({
     reportCompressedSize: false,
     chunkSizeWarningLimit: 1500,
     modulePreload: { polyfill: false },
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const norm = id.replace(/\\/g, "/");
+          if (norm.includes("@babylonjs/core/ShadersWGSL/")) return "babylon-wgsl";
+          if (norm.includes("@babylonjs/core/Shaders/")) return "babylon-glsl";
+          return undefined;
+        },
+      },
+    },
   },
   server: { host: true, port: 5173 },
   preview: { host: true },

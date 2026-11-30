@@ -37,6 +37,7 @@ export class FollowCamera {
   private dip = new Spring(0, 3.5, 0.55);
   private distanceSmoothed: number = C.distance;
   private tmp = new Vector3();
+  private targetTmp = new Vector3();
 
   constructor(scene: Scene, initialYaw = 0) {
     this.yaw = initialYaw;
@@ -97,6 +98,7 @@ export class FollowCamera {
     const pos = this.tmp.set(this.pivot.x - fx * d * cp, this.pivot.y + d * Math.sin(this.pitch) + dip, this.pivot.z - fz * d * cp);
     pos.y = Math.max(pos.y, 0.25);
     this.camera.position.copyFrom(pos);
-    this.camera.setTarget(new Vector3(this.pivot.x, this.pivot.y + dip * 0.5, this.pivot.z));
+    this.targetTmp.set(this.pivot.x, this.pivot.y + dip * 0.5, this.pivot.z);
+    this.camera.setTarget(this.targetTmp);
   }
 }

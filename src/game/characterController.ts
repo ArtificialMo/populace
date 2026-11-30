@@ -100,9 +100,10 @@ export class CharacterController {
     const rz = -Math.sin(cameraYaw);
     let ix = rx * input.moveX + fx * input.moveY;
     let iz = rz * input.moveX + fz * input.moveY;
-    const mag = Math.min(1, Math.hypot(ix, iz));
-    if (mag > 1e-4) {
-      const inv = 1 / Math.hypot(ix, iz);
+    const rawMag = Math.hypot(ix, iz);
+    const mag = Math.min(1, rawMag);
+    if (rawMag > 1e-4) {
+      const inv = 1 / rawMag;
       ix *= inv;
       iz *= inv;
     }

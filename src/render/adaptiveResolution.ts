@@ -59,9 +59,10 @@ export class AdaptiveResolution {
     this.elapsed = 0;
     const sorted = [...this.deltas].sort((a, b) => a - b);
     const pct = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
-    // Refresh estimate: fastest typical frame, snapped to common display rates.
+    // Refresh estimate: fastest typical frame, snapped to common display rates (>= 60 Hz so
+    // struggling 60 Hz devices are never misclassified as 30 Hz monitors and still downscale).
     const fast = pct(0.1);
-    this.refresh = [1000 / 240, 1000 / 165, 1000 / 144, 1000 / 120, 1000 / 90, 1000 / 75, 1000 / 60, 1000 / 30].reduce((best, r) =>
+    this.refresh = [1000 / 240, 1000 / 165, 1000 / 144, 1000 / 120, 1000 / 90, 1000 / 75, 1000 / 60].reduce((best, r) =>
       Math.abs(r - fast) < Math.abs(best - fast) ? r : best,
     );
     const p75 = pct(0.75);

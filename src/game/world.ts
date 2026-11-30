@@ -15,6 +15,8 @@ export interface World {
   groundAt(x: number, z: number): GroundHit | null;
 }
 
+const FLAT_HIT: GroundHit = Object.freeze({ height: 0, nx: 0, ny: 1, nz: 0 });
+
 export const flatWorld: World = {
-  groundAt: () => ({ height: 0, nx: 0, ny: 1, nz: 0 }),
+  groundAt: () => FLAT_HIT,
 };

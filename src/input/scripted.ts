@@ -33,6 +33,10 @@ export class ScriptedSource implements InputSource {
     this.time += dt;
     this.stepTime += dt;
     while (step && this.stepTime > step.t) {
+      if (step.t <= 0) {
+        this.done = true;
+        return;
+      }
       this.stepTime -= step.t;
       this.index++;
       this.pressed = false;

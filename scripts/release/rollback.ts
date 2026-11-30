@@ -13,8 +13,13 @@ import { isDryRun } from "../lib/env.ts";
 import { listProductionDeployments, rollbackTo } from "../lib/pages.ts";
 
 const { values } = parseArgs({ options: { deployment: { type: "string" }, "dry-run": { type: "boolean", default: false } } });
+if (values.deployment && !/^[0-9a-f-]{36}$/i.test(values.deployment)) {
+  throw new Error(`invalid deployment id: ${values.deployment}`);
+}
 const project = loadConfig().site.pagesProject;
-const deployments = (await listProductionDeployments(project)).sort((a, b) => b.created_on.localeCompare(a.created_on));
+const deployments = (await listProductionDeployments(project))
+  .filter((d) => !d.latest_stage?.status || d.latest_stage.status === "success")
+  .sort((a, b) => b.created_on.localeCompare(a.created_on));
 const target = values.deployment ? deployments.find((d) => d.id === values.deployment) : deployments[1];
 if (!target) throw new Error("no previous production deployment found");
 const meta = target.deployment_trigger?.metadata;

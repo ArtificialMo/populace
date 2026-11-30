@@ -3,21 +3,24 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { launch } from "../lib/browser.ts";
 import type { Browser, BrowserContext } from "playwright";
 import { servePreview } from "../lib/serve.ts";
 
-const { values } = parseArgs({ options: { out: { type: "string" } } });
-if (!values.out) throw new Error("usage: node scripts/release/gameplay-video.ts --out <mp4-path>");
-const clip = await createGameplayVideo();
-try {
-  const outputPath = resolve(values.out);
-  mkdirSync(dirname(outputPath), { recursive: true });
-  copyFileSync(clip.path, outputPath);
-  console.log(`wrote gameplay video to ${outputPath}`);
-} finally {
-  clip.cleanup();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { values } = parseArgs({ options: { out: { type: "string" } } });
+  if (!values.out) throw new Error("usage: node scripts/release/gameplay-video.ts --out <mp4-path>");
+  const clip = await createGameplayVideo();
+  try {
+    const outputPath = resolve(values.out);
+    mkdirSync(dirname(outputPath), { recursive: true });
+    copyFileSync(clip.path, outputPath);
+    console.log(`wrote gameplay video to ${outputPath}`);
+  } finally {
+    clip.cleanup();
+  }
 }
 
 export async function createGameplayVideo(): Promise<{ path: string; cleanup: () => void }> {

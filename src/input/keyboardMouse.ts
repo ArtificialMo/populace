@@ -8,6 +8,8 @@ const RIGHT = ["KeyD", "ArrowRight"];
 const SPRINT = ["ShiftLeft", "ShiftRight"];
 const JUMP = ["Space"];
 
+const HANDLED = new Set([...FORWARD, ...BACK, ...LEFT, ...RIGHT, ...SPRINT, ...JUMP]);
+
 /** Keyboard (physical key codes, so WASD works on AZERTY too) + mouse look with pointer lock. */
 export class KeyboardMouseSource implements InputSource {
   private keys = new Set<string>();
@@ -25,7 +27,14 @@ export class KeyboardMouseSource implements InputSource {
     const o = { signal: this.ac.signal };
     window.addEventListener("keydown", (e) => this.onKey(e, true), o);
     window.addEventListener("keyup", (e) => this.onKey(e, false), o);
-    window.addEventListener("blur", () => this.keys.clear(), o);
+    window.addEventListener(
+      "blur",
+      () => {
+        this.keys.clear();
+        this.dragging = false;
+      },
+      o,
+    );
     canvas.addEventListener(
       "pointerdown",
       (e) => {
@@ -65,10 +74,15 @@ export class KeyboardMouseSource implements InputSource {
   }
 
   private onKey(e: KeyboardEvent, down: boolean): void {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement ||
+      e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLElement && e.target.isContentEditable)
+    )
+      return;
     const code = e.code;
-    const handled = [...FORWARD, ...BACK, ...LEFT, ...RIGHT, ...SPRINT, ...JUMP].includes(code);
-    if (!handled) return;
+    if (!HANDLED.has(code)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     e.preventDefault();
     if (down) {

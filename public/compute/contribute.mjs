@@ -24,7 +24,8 @@ async function main() {
     console.log("Populace Contributor · start, status, stop, submit, queue");
     return;
   }
-  if (git("remote", "get-url", "origin") !== "https://github.com/ArtificialMo/populace.git") {
+  const origin = git("remote", "get-url", "origin");
+  if (!/^(https:\/\/github\.com\/|git@github\.com:)ArtificialMo\/populace(\.git)?$/i.test(origin)) {
     throw new Error("Use a fresh clone of the public Populace repository.");
   }
   const statePath = join(git("rev-parse", "--absolute-git-dir"), "populace-assignment.json");
@@ -49,6 +50,11 @@ async function main() {
         !Number.isFinite(job.leaseUntil)) throw new Error("Invalid assignment.");
     const folder = `.cycle/${String(job.version).padStart(3, "0")}`;
     try {
+      try {
+        git("cat-file", "-e", `${job.base}^{commit}`);
+      } catch {
+        git("fetch", "--depth", "1", "origin", job.base);
+      }
       git("switch", "--detach", job.base);
       const { brief, triage, ...assignment } = job;
       await mkdir(folder, { recursive: true });
@@ -76,9 +82,16 @@ async function main() {
   const note = args[0]?.trim();
   if (!note || note.length > 500) throw new Error('Use submit "A short summary of the change".');
   if (git("rev-parse", "HEAD") !== state.base) throw new Error("Keep HEAD at the assigned commit and stage your changes without committing.");
-  const patch = git("diff", "--cached", "--no-ext-diff", "--no-textconv", "--full-index", "--no-renames", "--binary", "HEAD");
-  if (!patch.startsWith("diff --git ") || Buffer.byteLength(patch) > 200_000) throw new Error("Stage a patch of up to 200 KB.");
-  await queue(`submit/${state.lease}`, "POST", { patch: patch + "\n", note });
+  let patch;
+  try {
+    patch = git("diff", "--cached", "--no-ext-diff", "--no-textconv", "--full-index", "--no-renames", "--binary", "HEAD");
+  } catch (error) {
+    if (error?.code === "ENOBUFS") throw new Error("Stage a patch of up to 200 KB.");
+    throw error;
+  }
+  const payload = patch + "\n";
+  if (!patch.startsWith("diff --git ") || Buffer.byteLength(payload) > 200_000) throw new Error("Stage a patch of up to 200 KB.");
+  await queue(`submit/${state.lease}`, "POST", { patch: payload, note });
   await writeFile(statePath, JSON.stringify({ ...state, submitted: true }), { mode: 0o600 });
   console.log("Patch sent to Populace for CI validation.");
 }

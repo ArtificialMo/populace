@@ -24,4 +24,4 @@ else {
 }
 const next = (latest?.version ?? 0) + 1;
 console.log(`due=${due}\nnext=${pad(next)}\nreason=${reason}`);
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `due=${due}\nnext=${next}\n`);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `due=${due}\nnext=${next}\nnext_padded=${pad(next)}\n`);

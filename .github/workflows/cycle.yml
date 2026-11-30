@@ -6,8 +6,9 @@
 #   release   (deploy + X secrets)    trusted scripts only, on the prebuilt dist: archive, deploy, verify, announce
 name: Release cycle
 on:
-  schedule:
-    - cron: "17 * * * *"
+  # Re-enable hourly schedule once automated PR/publishing deduplication is wired.
+  # schedule:
+  #   - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -18,10 +19,10 @@ on:
         description: "Ignore the voting window"
         type: boolean
         default: false
-      publish:
-        description: "Publish the validated volunteer patch"
-        type: boolean
-        default: false
+      reviewed_run_id:
+        description: "To publish, enter the ID of a successful cycle run after reviewing its artifacts"
+        type: string
+        required: false
 concurrency:
   group: release-cycle
   cancel-in-progress: false
@@ -32,10 +33,13 @@ env:
 
 jobs:
   gate:
+    if: inputs.reviewed_run_id == ''
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       due: ${{ steps.due.outputs.due }}
       next: ${{ steps.due.outputs.next }}
+      next_padded: ${{ steps.due.outputs.next_padded }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,6 +51,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.due == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: x-read
     steps:
       - uses: actions/checkout@v4
@@ -74,7 +79,8 @@ jobs:
         env:
           QUEUE_REQUEST_KEY: ${{ secrets.QUEUE_REQUEST_KEY }}
           VERSION: ${{ needs.gate.outputs.next }}
-        run: node scripts/cycle/contributor-patch.mjs "$VERSION" ".cycle/$VERSION/PLAN_INPUT.md" ai.patch
+          VERSION_PADDED: ${{ needs.gate.outputs.next_padded }}
+        run: node scripts/cycle/contributor-patch.mjs "$VERSION" ".cycle/$VERSION_PADDED/PLAN_INPUT.md" ai.patch
       - uses: actions/upload-artifact@v4
         with: { name: ai-patch, path: ai.patch, if-no-files-found: error }
 
@@ -104,7 +110,6 @@ jobs:
       - name: Policy guard (trusted)
         run: |
           git worktree add /tmp/trusted origin/main
-          (cd /tmp/trusted && npm ci --ignore-scripts)
           node /tmp/trusted/scripts/guard/policy.ts --repo "$PWD" --base origin/main
       - run: npm ci
       - run: npm run typecheck && npm test && npm run build
@@ -120,29 +125,57 @@ jobs:
         with: { name: gameplay-video, path: release-media/gameplay.mp4 }
 
   release:
-    needs: [gate, validate]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && !inputs.dry_run
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && inputs.reviewed_run_id != '' && !inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Configure required reviewers on this environment for a human approval gate.
     environment: production
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - name: Verify the reviewed run and its base commit
+        id: reviewed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.reviewed_run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          BASE=$(git rev-parse HEAD)
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg base "$BASE" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/cycle.yml" and
+              .head_branch == "main" and .head_repository.full_name == $repo and
+              .head_sha == $base and .event == "workflow_dispatch" and
+              .status == "completed" and .conclusion == "success"
+            ' > /dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" |
+            jq -es 'any(.[].jobs[]; .name == "validate" and .conclusion == "success")' > /dev/null
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$BASE"
+          node scripts/cycle/due.ts
       - uses: actions/download-artifact@v4
-        with: { name: cycle-input, path: .cycle/ }
+        with:
+          name: cycle-input
+          path: .cycle/
+          run-id: ${{ inputs.reviewed_run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci && npx playwright install --with-deps chromium
       # Re-check with the trusted guard (this checkout is main), then fast-forward.
       # No code from the branch is executed in this job: dist/ was built by the unprivileged validate job.
       - uses: actions/download-artifact@v4
-        with: { name: ai-patch }
+        with:
+          name: ai-patch
+          run-id: ${{ inputs.reviewed_run_id }}
+          github-token: ${{ github.token }}
       - name: Reapply the validated patch and run the trusted guard
+        env:
+          VERSION_PADDED: ${{ steps.reviewed.outputs.next_padded }}
         run: |
-          N=$(printf %03d ${{ needs.gate.outputs.next }})
+          N=$VERSION_PADDED
           git worktree add --detach /tmp/candidate HEAD
           git -C /tmp/candidate apply --index "$PWD/ai.patch"
           git -C /tmp/candidate -c user.name="populace-contributor" -c user.email="contributor@users.noreply.github.com" commit -m "Volunteer patch for #$N"
@@ -150,10 +183,18 @@ jobs:
           node scripts/guard/policy.ts --repo /tmp/candidate --base origin/main
           git merge --ff-only "$(git -C /tmp/candidate rev-parse HEAD)"
       - uses: actions/download-artifact@v4
-        with: { name: dist, path: dist/ }
+        with:
+          name: dist
+          path: dist/
+          run-id: ${{ inputs.reviewed_run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
-        with: { name: gameplay-video, path: release-media/ }
-      - run: node scripts/release/release.ts --prebuilt --browser-verify --allow-dirty --video release-media/gameplay.mp4
+        with:
+          name: gameplay-video
+          path: release-media/
+          run-id: ${{ inputs.reviewed_run_id }}
+          github-token: ${{ github.token }}
+      - run: node scripts/release/release.ts --live --prebuilt --browser-verify --allow-dirty --video release-media/gameplay.mp4
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -166,8 +207,11 @@ jobs:
           X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
       - name: Commit release metadata
         if: env.DRY_RUN != '1'
+        env:
+          VERSION_PADDED: ${{ steps.reviewed.outputs.next_padded }}
         run: |
-          N=$(printf %03d ${{ needs.gate.outputs.next }})
+          N=$VERSION_PADDED
           git add "releases/$N.json"
           git -c user.name="populace-release" -c user.email="release@users.noreply.github.com" commit -m "Release #$N"
+          git pull --rebase origin main
           git push origin HEAD:main

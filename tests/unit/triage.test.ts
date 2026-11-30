@@ -96,4 +96,12 @@ describe("ranking", () => {
     expect(sel.features.map((p) => p.primary.author).sort()).toEqual(["hop", "sun"]);
     expect(sel.fixes).toEqual([]);
   });
+
+  it("ranks by weighted likes so established accounts lead clusters over brand-new accounts", () => {
+    const established = reply("Add a glowing jetpack", 10, "veteran");
+    const newbie: XReply = { ...reply("Add a glowing jetpack", 20, "brandnew"), authorCreatedAt: "2026-11-21T00:00:00Z" };
+    const [top] = rank(screen([newbie, established], opts));
+    expect(top!.primary.author).toBe("veteran");
+    expect(top!.score).toBe(15.13); // 10*1 + 20*0.25 + 0.5*0.25 = 15.125 -> 15.13
+  });
 });

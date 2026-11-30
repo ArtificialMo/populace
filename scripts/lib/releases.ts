@@ -60,8 +60,11 @@ export function listReleases(): Release[] {
 export function readCurrentRelease(): Release {
   const all = listReleases();
   const forced = process.env.GAME_VERSION ? Number(process.env.GAME_VERSION) : undefined;
+  if (forced !== undefined && (!Number.isInteger(forced) || forced < 1)) {
+    throw new Error(`Invalid GAME_VERSION: ${process.env.GAME_VERSION}`);
+  }
   const found = forced !== undefined ? all.find((r) => r.version === forced) : all.at(-1);
-  if (!found) throw new Error(`No release metadata found${forced ? ` for ${forced}` : ""} in releases/`);
+  if (!found) throw new Error(`No release metadata found${forced !== undefined ? ` for ${forced}` : ""} in releases/`);
   return found;
 }
 
