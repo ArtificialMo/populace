@@ -1,6 +1,11 @@
 name: Launch tweet (#001)
 on:
   workflow_dispatch:
+    inputs:
+      video_release_tag:
+        description: "Optional GitHub release tag containing announcement.mp4 (skips slow CI SwiftShader capture)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -22,10 +27,20 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci && npm run build
-      - run: npx playwright install --with-deps chromium
+      - name: Download pre-rendered announcement video
+        if: ${{ inputs.video_release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-media
+          gh release download "${{ inputs.video_release_tag }}" -p "announcement.mp4" -D release-media
+      - if: ${{ inputs.video_release_tag == '' }}
+        run: npx playwright install --with-deps chromium
       - name: Install FFmpeg
+        if: ${{ inputs.video_release_tag == '' }}
         run: if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install --yes ffmpeg; fi
-      - run: node scripts/release/gameplay-video.ts --announcement --out release-media/announcement.mp4
+      - if: ${{ inputs.video_release_tag == '' }}
+        run: node scripts/release/gameplay-video.ts --announcement --out release-media/announcement.mp4
       - run: node scripts/release/launch-tweet.ts --video release-media/announcement.mp4
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
