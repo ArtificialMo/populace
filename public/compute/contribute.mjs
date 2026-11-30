@@ -26,7 +26,7 @@ async function main() {
   }
   const origin = git("remote", "get-url", "origin");
   if (!/^(https:\/\/github\.com\/|git@github\.com:)ArtificialMo\/populace(\.git)?$/i.test(origin)) {
-    throw new Error("Use a fresh clone of the public Populace repository.");
+    throw new Error("Use a fresh clone of the Populace repository.");
   }
   const statePath = join(git("rev-parse", "--absolute-git-dir"), "populace-assignment.json");
   const state = await readFile(statePath, "utf8").then(JSON.parse, (error) => {
