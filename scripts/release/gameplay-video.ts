@@ -12,9 +12,12 @@ import type { ScriptStep } from "../../src/input/scripted.ts";
 
 const WIDTH = 1280;
 const HEIGHT = 720;
-// On CPU SwiftShader (Linux CI), 30 fps × 9s (12s announcement) finishes in ~3 min instead of >30 min.
-const FPS = IS_LINUX ? 30 : 60;
-const SECONDS = IS_LINUX ? 9 : 12;
+// On CPU SwiftShader (Linux CI), capturing a 640x360 viewport with SSR off and upscaling in FFmpeg
+// keeps groundFx dust puffs, footprints, shadows, and clouds while finishing in ~2-4 min instead of >30 min.
+const CAPTURE_WIDTH = IS_LINUX ? 640 : WIDTH;
+const CAPTURE_HEIGHT = IS_LINUX ? 360 : HEIGHT;
+const FPS = IS_LINUX ? 24 : 60;
+const SECONDS = IS_LINUX ? 8 : 12;
 
 const fallbackSteps: ScriptStep[] = [
   { t: 1.4, moveY: 1 },
@@ -55,10 +58,10 @@ export async function createGameplayVideo(announcement = false): Promise<{ path:
   try {
     server = await servePreview(4179);
     browser = await launch();
-    const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-    // On Linux CI (CPU SwiftShader), medium quality + 0.5 render scale keeps reflections and clouds
-    // while rendering fast enough to finish well within CI timeouts.
-    const qs = IS_LINUX ? "quality=medium&scale=0.5" : "quality=high&scale=1";
+    const page = await browser.newPage({ viewport: { width: CAPTURE_WIDTH, height: CAPTURE_HEIGHT }, deviceScaleFactor: 1 });
+    // On Linux CI (CPU SwiftShader), medium quality with SSR disabled + 0.75 render scale on a 640x360 viewport
+    // keeps landing dust puffs, footprints, shadows, and clouds without CPU ray-marching bottlenecks.
+    const qs = IS_LINUX ? "quality=medium&ssr=0&scale=0.75" : "quality=high&scale=1";
     await page.goto(`${server.url}?${qs}`);
     await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 180_000 });
     await page.evaluate(({ sequence, announcement }) => {
@@ -109,11 +112,14 @@ export async function createGameplayVideo(announcement = false): Promise<{ path:
     await browser.close();
     browser = undefined;
 
-    execFileSync("ffmpeg", [
+    const ffmpegArgs = [
       "-hide_banner", "-loglevel", "error", "-y", "-framerate", String(FPS),
-      "-i", join(tempDir, "frame-%04d.jpg"), "-an", "-c:v", "libx264", "-crf", "18",
+      "-i", join(tempDir, "frame-%04d.jpg"), "-an",
+      ...(CAPTURE_WIDTH !== WIDTH || CAPTURE_HEIGHT !== HEIGHT ? ["-vf", `scale=${WIDTH}:${HEIGHT}:flags=lanczos`] : []),
+      "-c:v", "libx264", "-crf", "18",
       "-profile:v", "high", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4Path,
-    ], { stdio: "inherit" });
+    ];
+    execFileSync("ffmpeg", ffmpegArgs, { stdio: "inherit" });
     const { streams: [video] } = JSON.parse(execFileSync("ffprobe", [
       "-v", "error", "-select_streams", "v:0", "-show_entries",
       "stream=width,height,avg_frame_rate,duration,nb_frames", "-of", "json", mp4Path,
