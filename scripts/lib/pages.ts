@@ -18,10 +18,10 @@ export interface Deployment {
 
 export function deploy(project: string, branch: string, commit: string, message: string): string {
   requireEnv("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID");
-  const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+  const wranglerBin = join(ROOT, "node_modules", "wrangler", "bin", "wrangler.js");
   const out = execFileSync(
-    npx,
-    ["wrangler", "pages", "deploy", join(ROOT, "site"), "--project-name", project, "--branch", branch, "--commit-hash", commit, "--commit-message", message.slice(0, 300), "--commit-dirty=true"],
+    process.execPath,
+    [wranglerBin, "pages", "deploy", join(ROOT, "site"), "--project-name", project, "--branch", branch, "--commit-hash", commit, "--commit-message", message.slice(0, 300), "--commit-dirty=true"],
     { cwd: ROOT, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" } },
   );
   console.log(redact(out));
