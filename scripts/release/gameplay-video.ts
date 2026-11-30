@@ -12,8 +12,9 @@ import type { ScriptStep } from "../../src/input/scripted.ts";
 
 const WIDTH = 1280;
 const HEIGHT = 720;
-const FPS = 60;
-const SECONDS = 12;
+// On CPU SwiftShader (Linux CI), 30 fps × 9s (12s announcement) finishes in ~3 min instead of >30 min.
+const FPS = IS_LINUX ? 30 : 60;
+const SECONDS = IS_LINUX ? 9 : 12;
 
 const fallbackSteps: ScriptStep[] = [
   { t: 1.4, moveY: 1 },
@@ -55,9 +56,9 @@ export async function createGameplayVideo(announcement = false): Promise<{ path:
     server = await servePreview(4179);
     browser = await launch();
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-    // On Linux CI (CPU SwiftShader), medium quality + 0.75 render scale keeps reflections and clouds
-    // while rendering ~6x faster so 60fps capture finishes well within CI timeouts.
-    const qs = IS_LINUX ? "quality=medium&scale=0.75" : "quality=high&scale=1";
+    // On Linux CI (CPU SwiftShader), medium quality + 0.5 render scale keeps reflections and clouds
+    // while rendering fast enough to finish well within CI timeouts.
+    const qs = IS_LINUX ? "quality=medium&scale=0.5" : "quality=high&scale=1";
     await page.goto(`${server.url}?${qs}`);
     await page.waitForFunction(() => document.documentElement.dataset.ready === "1", null, { timeout: 180_000 });
     await page.evaluate(({ sequence, announcement }) => {
