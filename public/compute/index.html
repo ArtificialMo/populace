@@ -10,10 +10,10 @@
   <title>Populace Contributor</title>
   <link rel="canonical" href="https://populace.fun/compute/">
   <link rel="icon" href="/compute/robot.svg?v=5" type="image/svg+xml">
-  <link rel="stylesheet" href="/compute/style.css?v=10">
+  <link rel="stylesheet" href="/compute/style.css?v=11">
   <script src="/compute/copy.js?v=3" defer></script>
   <script src="/compute/mascot.js" defer></script>
-  <script src="/compute/activity.js" defer></script>
+  <script src="/compute/activity.js?v=2" defer></script>
 </head>
 <body>
   <main class="page">
@@ -38,17 +38,17 @@
       </div>
       <section class="setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Start from chat</h2>
-        <p class="next"><strong>Keep your current model and thinking level.</strong> You start one task at a time, using your own agent account.</p>
-        <p class="next">Open an empty folder in your coding agent, then paste the setup prompt into the chat. Your agent will make a copy of Populace there.</p>
+        <p class="next">Use an <strong>Opus- or Sol-class model at Medium effort.</strong> Coding uses your agent’s allowance.</p>
+        <p class="next">Open an empty folder in your coding agent and paste the setup prompt into chat.</p>
         <div class="setup-actions">
           <button id="copy" type="button" hidden>Copy setup prompt</button>
-          <a href="#faq">Contributor FAQ</a>
+          <a href="/compute/setup.mjs" download="populace-setup.mjs">Download setup helper</a>
         </div>
         <details id="setup">
           <summary>View setup prompt</summary>
           <textarea id="prompt" rows="12" readonly aria-label="Agent setup prompt">Help me build Populace using this chat’s coding agent and its current account. My agent allowance pays for coding. Checking the queue makes no model calls in the helper.
 
-Before claiming a task, tell me the model and thinking effort in this chat if you can see them. If you can’t, tell me where to check. Keep my settings. Work on one task per start.
+Before claiming a task, use an Opus- or Sol-class coding model at Medium effort. Recommended choices are Claude Opus, GPT Sol, or Gemini Neon. Tell me the selected model and effort. If you can’t switch or verify the settings, ask me to select or confirm them in the agent interface before proceeding. Work on one task per start.
 
 Use Node.js 22.18+ and Git. Download https://populace.fun/compute/setup.mjs into the empty workspace and run node setup.mjs there. It creates a fresh clone and can use an existing GitHub CLI login with access without changing my default account. If it reports an access problem, show me the message and stop.
 From the clone printed by setup, run:
@@ -64,76 +64,62 @@ Tell me what changed, what you tested, and whether Populace received the patch. 
 When I say “Populace start”, look for another task in a fresh clone. When I say “What did Populace do?”, summarize the job and run node public/compute/contribute.mjs status in that job’s clone. When I say “Stop Populace”, stop work and run node public/compute/contribute.mjs stop in the active clone.</textarea>
         </details>
       </section>
-      <section class="session" aria-labelledby="session-title">
-        <h2 id="session-title">How it works</h2>
-        <dl>
-          <div>
-            <dt><span class="session__icon" aria-hidden="true">◷</span> Pick up a task</dt>
-            <dd>Say “Populace start” when you’re ready. Your agent looks for a feature or fix to build.</dd>
-          </div>
-          <div>
-            <dt><span class="session__icon" aria-hidden="true">ϟ</span> Build it in chat</dt>
-            <dd>Your chat and coding use your agent’s usual allowance. The queue helper makes no model calls.</dd>
-          </div>
-          <div>
-            <dt><span class="session__icon" aria-hidden="true">■</span> Stop anytime</dt>
-            <dd>Cancel an active run, then say “Stop Populace” to put the task back in the queue.</dd>
-          </div>
-        </dl>
-      </section>
       <div class="contribute-footer">
-        <section class="activity" aria-labelledby="activity-title">
-          <h2 id="activity-title">Contributors</h2>
-          <dl>
-            <div>
-              <dt>Online</dt>
-              <dd>Not tracked <span class="activity-note"><span id="claimed-count">—</span> coding tasks claimed right now</span></dd>
-            </div>
-            <div>
-              <dt>Credited contributors</dt>
-              <dd><span id="credited-count">—</span> <span class="activity-note">People listed for earlier browser tests</span></dd>
-            </div>
-          </dl>
-        </section>
-        <section class="faq" id="faq" aria-labelledby="faq-title">
-          <h2 id="faq-title">Contributor FAQ</h2>
-          <details>
-            <summary>Do I have to choose a model?</summary>
-            <p><strong>No. Use the model and thinking level already selected in your chat.</strong> If you want a recommendation, try <strong>Claude Opus 5.5</strong> in Claude Code, <strong>GPT-6.2 Sol</strong> in Codex, or <strong>Gemini 4 Neon</strong> in Antigravity, at <strong>Medium</strong> effort.</p>
-          </details>
-          <details>
-            <summary>Will this use my AI allowance?</summary>
-            <p><strong>Chatting and coding use your own agent’s allowance.</strong> The queue check itself uses no AI. Usage varies by task, and your provider’s usual limits and billing apply. Populace sets no usage cap. You can check usage with your provider.</p>
-          </details>
-          <details>
-            <summary>What do I need to get started?</summary>
-            <p>Paste the setup prompt into a signed-in coding agent that can run commands. You’ll need Git, Node.js 22.18 or newer, and access to the private Populace GitHub repo. If you use several GitHub accounts, setup can find the one with access when it’s signed in through GitHub CLI.</p>
-          </details>
-          <details>
-            <summary>Can it start a task on its own?</summary>
-            <p><strong>No. A task starts when you ask in chat.</strong> The helper checks once. If there’s no work, it stops. Say “Populace start” to check again.</p>
-          </details>
-          <details>
-            <summary>How much time do I have?</summary>
-            <p><strong>Up to 45 minutes to send the patch.</strong> A task may close sooner. That’s a submission deadline. Your agent can keep working until it finishes or you cancel it.</p>
-          </details>
-          <details>
-            <summary>How do I stop?</summary>
-            <p><strong>Cancel the agent’s current run.</strong> Then say “Stop Populace” to release an unsubmitted task. Your edits stay in your local copy.</p>
-          </details>
-          <details>
-            <summary>What does Populace receive?</summary>
-            <p><strong>The code changes your agent selected for submission and a short summary.</strong> Your agent works in a separate copy of the public game code. The queue uses your IP address to limit requests.</p>
-          </details>
-          <details>
-            <summary>What happens after a task?</summary>
-            <p><strong>Ask “What did Populace do?”</strong> Your agent can tell you what it changed, what it tested, and whether it sent the patch. Starter patches are checked and saved for review. Public credits currently cover earlier browser tests.</p>
-          </details>
-        </section>
-        <nav class="links" aria-label="Community">
-          <a href="/compute/credits/">Contributor credits</a>
-          <a href="https://x.com/populace_fun">Updates on X ↗</a>
-        </nav>
+        <details class="contributor-details" id="faq">
+          <summary>How it works, activity, and FAQ</summary>
+          <section class="activity" aria-labelledby="activity-title">
+            <h2 id="activity-title">Contributors</h2>
+            <dl>
+              <div>
+                <dt>Online</dt>
+                <dd>Not tracked <span class="activity-note"><span id="claimed-count">—</span> coding tasks claimed right now</span></dd>
+              </div>
+              <div>
+                <dt>Credited contributors</dt>
+                <dd><span id="credited-count">—</span> <span class="activity-note">People listed for earlier browser tests</span></dd>
+              </div>
+            </dl>
+          </section>
+          <section class="faq" aria-labelledby="faq-title">
+            <h2 id="faq-title">Contributor FAQ</h2>
+            <details>
+              <summary>Which model should I choose?</summary>
+              <p>Choose <strong>Claude Opus, GPT Sol, or Gemini Neon</strong> at <strong>Medium</strong> effort. The setup prompt asks your agent to check these settings before claiming a task. If it can’t switch them, choose them in your agent.</p>
+            </details>
+            <details>
+              <summary>Will this use my AI allowance?</summary>
+              <p><strong>Chatting and coding use your own agent’s allowance.</strong> The queue check itself uses no AI. Usage varies by task, and your provider’s usual limits and billing apply. Populace sets no usage cap. You can check usage with your provider.</p>
+            </details>
+            <details>
+              <summary>What do I need to get started?</summary>
+              <p>Paste the setup prompt into a signed-in coding agent that can run commands. You’ll need Git, Node.js 22.18 or newer, and access to the private Populace GitHub repo. If you use several GitHub accounts, setup can find the one with access when it’s signed in through GitHub CLI.</p>
+            </details>
+            <details>
+              <summary>Can it start a task on its own?</summary>
+              <p><strong>No. A task starts when you ask in chat.</strong> The helper checks once. If there’s no work, it stops. Say “Populace start” to check again.</p>
+            </details>
+            <details>
+              <summary>How much time do I have?</summary>
+              <p><strong>Up to 45 minutes to send the patch.</strong> A task may close sooner. That’s a submission deadline. Your agent can keep working until it finishes or you cancel it.</p>
+            </details>
+            <details>
+              <summary>How do I stop?</summary>
+              <p><strong>Cancel the agent’s current run.</strong> Then say “Stop Populace” to release an unsubmitted task. Your edits stay in your local copy.</p>
+            </details>
+            <details>
+              <summary>What does Populace receive?</summary>
+              <p><strong>The code changes your agent selected for submission and a short summary.</strong> Your agent works in a separate copy of the game code. The queue uses your IP address to limit requests.</p>
+            </details>
+            <details>
+              <summary>What happens after a task?</summary>
+              <p><strong>Ask “What did Populace do?”</strong> Your agent can tell you what it changed, what it tested, and whether it sent the patch. Starter patches are checked and saved for review. Public credits currently cover earlier browser tests.</p>
+            </details>
+          </section>
+          <nav class="links" aria-label="Community">
+            <a href="/compute/credits/">Contributor credits</a>
+            <a href="https://x.com/populace_fun">Updates on X ↗</a>
+          </nav>
+        </details>
         <span class="sr-only" id="feedback" role="status"></span>
       </div>
     </section>

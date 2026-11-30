@@ -31,15 +31,15 @@ h1 { margin: 0; font: 900 clamp(2.75rem, 7vw, 5.4rem)/.99 ui-rounded, system-ui,
 .contribute-hero {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(4.5rem, 26%, 15rem);
+  grid-template-columns: minmax(0, 1fr) clamp(4.5rem, 24%, 13rem);
   align-items: center;
   gap: clamp(.65rem, 3vw, 2rem);
-  padding: clamp(1.1rem, 4vw, 2.75rem);
+  padding: clamp(1.1rem, 3vw, 2.25rem);
   border-radius: clamp(1.25rem, 3vw, 2rem);
   color: var(--paper);
   background: var(--ink);
 }
-.contribute-hero h1 { max-width: 12ch; font-size: clamp(2rem, 6.4vw, 5.1rem); }
+.contribute-hero h1 { max-width: 12ch; font-size: clamp(2rem, 6vw, 4.7rem); }
 .contribute-hero .intro > p { color: var(--paper); }
 .intro > p { max-width: 42ch; margin: .85rem 0 0; color: var(--muted); font-size: 1.04rem; }
 .intro > .models { font-size: .9rem; }
@@ -107,15 +107,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
   background: var(--paper);
   font: .9rem/1.55 monospace;
 }
-.session, .contribute-footer { grid-column: 1 / -1; min-width: 0; }
-.session { margin: 1.15rem 0 .85rem; }
-.session h2 { margin: 0 0 .4rem; font-size: 1.15rem; letter-spacing: -.02em; }
-.session dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin: 0; }
-.session dl > div { padding: .75rem; border: 1px solid var(--line); border-radius: .85rem; }
-.session dt { display: flex; align-items: center; gap: .45rem; font-weight: 750; }
-.session__icon { flex: none; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--coral); font-size: 1.05rem; line-height: 1; }
-.session dd { margin: .3rem 0 0; color: var(--muted); font-size: .9rem; }
-.session :is(code, kbd) { white-space: nowrap; }
+.contribute-footer { grid-column: 1 / -1; min-width: 0; }
 .coding { margin: 1rem 0; font-size: .9rem; }
 .coding h2 { margin: 0; font-size: 1.05rem; }
 .coding p { margin: .35rem 0; color: var(--muted); }
@@ -129,6 +121,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
 .activity dt, .activity-note { font-size: .83rem; color: var(--muted); }
 .activity dd { margin: .15rem 0; font-weight: 800; }
 .activity-note { display: block; font-weight: 400; }
+.contributor-details { margin-top: .8rem; border: 1px solid var(--line); border-radius: .85rem; padding: 0 .85rem; }
+.contributor-details > summary { padding: .65rem 0; font-size: .9rem; font-weight: 750; cursor: pointer; }
+.contributor-details > summary::marker { color: var(--coral); }
+.contributor-details .links { margin-bottom: .8rem; }
 .faq { margin-top: .5rem; scroll-margin-top: 1rem; }
 .faq h2 { margin: 0 0 .3rem; font-size: 1.15rem; letter-spacing: -.02em; }
 .faq details { border-bottom: 1px solid var(--line); }
@@ -148,6 +144,5 @@ button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-vis
   .card { grid-template-columns: 1fr; gap: 0; }
   .stage { order: -1; width: min(55%, 9rem); margin-bottom: 1.25rem; border-radius: 1.25rem; }
   .contribute-hero .intro > p { margin-top: .6rem; font-size: .9rem; }
-  .session dl { grid-template-columns: 1fr; gap: .6rem; }
   .standby-choices { grid-template-columns: 1fr; }
 }
