@@ -35,4 +35,9 @@ describe("tuning sanity", () => {
     expect(T.grind.trickDuration).toBeGreaterThan(0.15);
     expect(T.grind.jumpHeight).toBeGreaterThan(0.3);
   });
+  it("car", () => {
+    expect(T.car.sprintTriggerTime).toBeGreaterThanOrEqual(1);
+    expect(T.car.topSpeed).toBeGreaterThan(T.movement.runSpeed);
+    expect(T.car.morphDuration).toBeCloseTo(0.2, 2);
+  });
 });

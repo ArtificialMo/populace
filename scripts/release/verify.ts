@@ -32,14 +32,26 @@ const get = async (path: string, init?: RequestInit, expect404 = false) => {
   throw new Error("unreachable");
 };
 
-const root = await get("/");
-const html = await root.text();
+let root!: Response;
+let html = "";
+for (let i = 0; i < 6; i++) {
+  root = await get(`/?_=${Date.now()}`);
+  html = await root.text();
+  if (root.status === 200 && html.includes(`Post #${pad(N)}`)) break;
+  if (i < 5) await new Promise((r) => setTimeout(r, 5000));
+}
 ok(root.status === 200, `GET / → ${root.status}`);
 ok(html.includes(`Post #${pad(N)}`), `/ serves Post #${pad(N)}`);
 const perm = await get(`/v/${pad(N)}/`);
 ok(perm.status === 200 && (await perm.text()).includes(`Post #${pad(N)}`), `/v/${pad(N)}/ serves the same version`);
-const mRes = await get("/versions.json");
-const m = mRes.ok ? ((await mRes.json()) as { latest: number; versions: Array<{ version: number }> }) : null;
+let mRes!: Response;
+let m: { latest: number; versions: Array<{ version: number }> } | null = null;
+for (let i = 0; i < 6; i++) {
+  mRes = await get(`/versions.json?_=${Date.now()}`);
+  m = mRes.ok ? ((await mRes.json()) as { latest: number; versions: Array<{ version: number }> }) : null;
+  if (mRes.ok && m?.latest === N) break;
+  if (i < 5) await new Promise((r) => setTimeout(r, 5000));
+}
 ok(mRes.ok && m?.latest === N, `versions.json latest = ${m?.latest ?? mRes.status}`);
 const asset = html.match(/assets\/[^"']+\.js/)?.[0];
 if (asset) {

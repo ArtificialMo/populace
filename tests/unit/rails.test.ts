@@ -239,4 +239,17 @@ describe("Grind rails & tricks", () => {
     expect(c.grounded).toBe(true);
     expect(c.boardMode).toBe(false);
   });
+
+  it("transforms into car mode after sprinting for more than 2 seconds and reverts when slowing down", () => {
+    const c = new CharacterController(flatWorld);
+    run(c, { moveY: 1, sprint: 1 }, 1.2);
+    expect(c.carMode).toBe(false);
+    // Sprint past the 2-second threshold -> enters car mode and accelerates past runSpeed!
+    run(c, { moveY: 1, sprint: 1 }, 1.5);
+    expect(c.carMode).toBe(true);
+    expect(c.speed).toBeGreaterThan(7.5);
+    // Release sprint and stop -> reverts cleanly back to robot mode.
+    run(c, {}, 1.0);
+    expect(c.carMode).toBe(false);
+  });
 });

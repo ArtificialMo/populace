@@ -245,3 +245,35 @@ test("robot smoothly transforms into a skateboard to grind and back into a robot
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
+
+test("sprinting over 2 seconds transforms the robot into a car and stopping reverts to robot", async ({ page }) => {
+  const w = await openGame(page, "quality=high&scale=0.5");
+  const result = await page.evaluate(async () => {
+    const game = (window as unknown as { __game: Game }).__game;
+    game.paused = true;
+    const beforeCar = game.car.mesh.isVisible;
+    game.runScript([{ t: 3.0, moveY: 1, sprint: 1 }]);
+    game.simulate(2.7);
+    const duringCarMode = game.controller.carMode;
+    const duringCarVisible = game.car.mesh.isVisible;
+    const duringSpeed = game.controller.speed;
+    game.runScript([{ t: 1.5 }]);
+    game.simulate(1.2);
+    return {
+      beforeCar,
+      duringCarMode,
+      duringCarVisible,
+      duringSpeed,
+      afterCarMode: game.controller.carMode,
+      afterCarVisible: game.car.mesh.isVisible,
+    };
+  });
+  expect(result.beforeCar).toBe(false);
+  expect(result.duringCarMode).toBe(true);
+  expect(result.duringCarVisible).toBe(true);
+  expect(result.duringSpeed).toBeGreaterThan(7);
+  expect(result.afterCarMode).toBe(false);
+  expect(result.afterCarVisible).toBe(false);
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});

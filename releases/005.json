@@ -1,0 +1,40 @@
+{
+  "version": 5,
+  "title": "Turbo Shift",
+  "summary": "Transform into a robot-parts skateboard in 0.2 s near rails, spin 360 on double jumps, and shift into a car after sprinting.",
+  "status": "draft",
+  "publishedAt": null,
+  "tweet": {
+    "id": null,
+    "url": null
+  },
+  "votingWindow": null,
+  "changes": [
+    "Robot-parts skateboard built from the robot's visor nose, cyan eyes, torso shell deck, coral core, folded antenna, limb trucks, and coral wheels",
+    "Crisp 0.2-second mechanical transform animation when nearing a rail and unfolding back into a robot as you approach the ground",
+    "Sprint continuously for more than 2 seconds to transform into a fast robot-parts mini car with headlights, spoiler, and suspension tilt",
+    "Crisp 360 spin on double jumps across robot, skateboard, and car forms"
+  ],
+  "fixes": [],
+  "winners": [
+    {
+      "postId": "2127854121591996652",
+      "author": "CarboyStudios",
+      "summary": "360 double jump spin, robot-parts skateboard with 0.2 s rail/ground transform, and car transformation after sprinting 2 seconds",
+      "likes": 0,
+      "kind": "feature"
+    }
+  ],
+  "credits": [
+    {
+      "handle": "CarboyStudios",
+      "reason": "suggested robot-parts skateboard with 0.2 s transform, 360 double jump spin, and sprint car mode",
+      "postId": "2127854121591996652"
+    }
+  ],
+  "stats": {
+    "commentsConsidered": 1,
+    "totalLikes": 0
+  },
+  "commit": null
+}

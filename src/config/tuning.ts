@@ -93,6 +93,21 @@ export const grind = {
   comboGroundDrain: 0.65,
 } as const;
 
+export const car = {
+  /** Seconds of continuous sprinting required to transform into car mode. s */
+  sprintTriggerTime: 2.0,
+  /** Top driving speed in car mode. m/s */
+  topSpeed: 10.6,
+  /** Forward acceleration in car mode. m/s² */
+  acceleration: 15,
+  /** Steering turn rate in car mode. rad/s */
+  turnRate: 5.8,
+  /** Grace time after releasing sprint before transforming back to robot. s */
+  exitGraceTime: 0.35,
+  /** Duration of the robot <-> skateboard and robot <-> car transform animations. s (2/10 sec) */
+  morphDuration: 0.2,
+} as const;
+
 export const camera = {
   /** Distance from the robot. m */
   distance: 4.8,

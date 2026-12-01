@@ -1,4 +1,4 @@
-import { animation as A, movement } from "../config/tuning.ts";
+import { animation as A, car as CAR, movement } from "../config/tuning.ts";
 import { Spring, TAU, clamp, clamp01, damp, lerp, noise1, smoothstep, angleDelta, rng } from "../core/math.ts";
 import type { TrickKind } from "../game/characterController.ts";
 import { type RobotRig, type LegRig } from "./robotModel.ts";
@@ -64,6 +64,8 @@ export interface AnimInput {
   doubleJumpSpin?: number;
   /** True when the robot should smoothly morph into skateboard mode. */
   boardMode?: boolean;
+  /** True when the robot should smoothly morph into car mode. */
+  carMode?: boolean;
 }
 
 type Expression = "neutral" | "squint" | "wide" | "squeeze";
@@ -73,7 +75,8 @@ export class RobotAnimator {
   private amp = 0;
   private air = new Spring(0, 3.2, 0.9);
   private grindBlend = new Spring(0, 5.5, 0.85);
-  private boardMorphSpring = new Spring(0, 5.2, 0.88);
+  private boardMorphVal = 0;
+  private carMorphVal = 0;
   private robotVisible = true;
   private lean = new Spring(0, 2.4, 0.8);
   private bank = new Spring(0, 2.2, 0.8);
@@ -166,14 +169,21 @@ export class RobotAnimator {
 
   private readonly rig: RobotRig;
   private readonly skateboard: SkateboardRig | null;
-  constructor(rig: RobotRig, skateboard: SkateboardRig | null = null) {
+  private readonly car: SkateboardRig | null;
+  constructor(rig: RobotRig, skateboard: SkateboardRig | null = null, car: SkateboardRig | null = null) {
     this.rig = rig;
     this.skateboard = skateboard;
+    this.car = car;
   }
 
-  /** Current 0..1 smooth robot -> skateboard morph value (for effects/tests). */
+  /** Current 0..1 smooth robot -> skateboard morph value (0.2 s transform). */
   get boardMorph(): number {
-    return clamp01(this.boardMorphSpring.value);
+    return this.boardMorphVal;
+  }
+
+  /** Current 0..1 smooth robot -> car morph value (0.2 s transform). */
+  get carMorph(): number {
+    return this.carMorphVal;
   }
 
   update(s: AnimInput): void {
@@ -427,15 +437,25 @@ export class RobotAnimator {
       r.pelvis.rotation.x += Math.sin(Math.PI * djSpin) * 0.22;
     }
 
-    // ---- Smooth Robot <-> Skateboard morph ----
-    const bm = clamp01(this.boardMorphSpring.update(s.boardMode ? 1 : 0, dt));
-    // Robot folds down smoothly during the first ~75% of the morph; skateboard unfolds smoothly across the overlap.
-    const robotFold = smoothstep(0.05, 0.78, bm);
+    // ---- Exact 0.2 s (2/10 sec) mechanical Robot <-> Skateboard & Robot <-> Car morphs ----
+    const morphStep = dt / Math.max(0.05, CAR.morphDuration);
+    const boardTarget = s.boardMode ? 1 : 0;
+    const carTarget = s.carMode && !s.boardMode ? 1 : 0;
+    this.boardMorphVal = clamp01(
+      this.boardMorphVal + clamp(boardTarget - this.boardMorphVal, -morphStep, morphStep),
+    );
+    this.carMorphVal = clamp01(
+      this.carMorphVal + clamp(carTarget - this.carMorphVal, -morphStep, morphStep),
+    );
+    const bm = smoothstep(0, 1, this.boardMorphVal);
+    const cm = smoothstep(0, 1, this.carMorphVal);
+    const vehicleMorph = Math.max(bm, cm);
+    const robotFold = smoothstep(0.05, 0.8, vehicleMorph);
     const robotScale = Math.max(0.001, 1 - robotFold);
     r.pelvis.scaling.set(robotScale, robotScale * (1 - robotFold * 0.35), robotScale);
-    r.pelvis.position.y = lerp(r.pelvis.position.y, 0.12, robotFold);
-    r.pelvis.rotation.y += robotFold * Math.PI;
-    const showRobot = bm < 0.88;
+    r.pelvis.position.y = lerp(r.pelvis.position.y, cm > bm ? 0.22 : 0.12, robotFold);
+    r.pelvis.rotation.y += robotFold * (bm >= cm ? Math.PI : Math.PI * 0.5);
+    const showRobot = vehicleMorph < 0.88;
     if (showRobot !== this.robotVisible) {
       this.robotVisible = showRobot;
       for (const m of r.meshes) m.isVisible = showRobot;
@@ -444,13 +464,13 @@ export class RobotAnimator {
       const showBoard = bm > 0.04;
       this.skateboard.setVisible(showBoard);
       if (showBoard) {
-        const unfold = smoothstep(0.12, 0.88, bm);
+        const unfold = smoothstep(0.1, 0.9, bm);
         const bs = Math.max(0.01, unfold);
         const bRoot = this.skateboard.root;
         bRoot.scaling.set(bs, bs, bs);
-        bRoot.position.y = 0.085 + grindVib + (1 - unfold) * 0.14;
+        bRoot.position.y = 0.088 + grindVib + (1 - unfold) * 0.14;
         // Classic boardslide angle on rail, straightening slightly in mid-air + full 360° skateboard flips!
-        let bx = (1 - unfold) * 0.5;
+        let bx = (1 - unfold) * 0.45;
         let by = grindW * 0.58 + (1 - unfold) * Math.PI;
         let bz = -grindW * grindLean * 0.32;
         if (trick === "frontflip") bx += trickAngle;
@@ -459,8 +479,26 @@ export class RobotAnimator {
         else if (trick === "kickflip") {
           bz += trickAngle;
           bx += Math.sin(Math.PI * trickP) * 0.25;
+        } else if (djAngle > 0) {
+          by += djAngle;
         }
         bRoot.rotation.set(bx, by, bz);
+      }
+    }
+    if (this.car) {
+      const showCar = cm > 0.04;
+      this.car.setVisible(showCar);
+      if (showCar) {
+        const unfold = smoothstep(0.1, 0.9, cm);
+        const cs = Math.max(0.01, unfold);
+        const cRoot = this.car.root;
+        cRoot.scaling.set(cs, cs * (0.75 + 0.25 * unfold), cs);
+        const roadVib = s.grounded ? Math.sin(t * 48) * 0.005 * clamp01(speed / CAR.topSpeed) : 0;
+        cRoot.position.y = roadVib + (1 - unfold) * 0.12;
+        // Responsive chassis suspension pitch on accel/brake + body roll into turns!
+        const suspPitch = clamp(-s.forwardAccel * 0.008, -0.1, 0.1);
+        const suspRoll = clamp(s.yawRate * 0.045, -0.18, 0.18);
+        cRoot.rotation.set(suspPitch, djAngle, suspRoll);
       }
     }
 

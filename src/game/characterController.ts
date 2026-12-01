@@ -6,7 +6,7 @@
  * buffer, variable height), gravity, ground contact, rail grinding, flips/tricks,
  * and the combo meter. Animation, effects, and HUD read its public state.
  */
-import { movement as defaultMovement, jumping as defaultJumping, grind as defaultGrind } from "../config/tuning.ts";
+import { movement as defaultMovement, jumping as defaultJumping, grind as defaultGrind, car as defaultCar } from "../config/tuning.ts";
 import { clamp, lerp, stepAngle, angleDelta, rng } from "../core/math.ts";
 import type { InputFrame } from "../input/types.ts";
 import type { World } from "./world.ts";
@@ -62,6 +62,10 @@ export class CharacterController {
   doubleJumpSpin = 0;
   /** True when the robot should be transformed into skateboard mode (approaching/grinding/airborne from a rail). */
   boardMode = false;
+  /** True when the robot has sprinted for >2 s and transformed into car mode. */
+  carMode = false;
+  /** Continuous seconds spent sprinting on the ground. */
+  sprintTimer = 0;
 
   // Rail grinding & trick state.
   grinding = false;
@@ -116,6 +120,7 @@ export class CharacterController {
   private trickDuration = 0.54;
   private doubleJumpSpinTimer = 0;
   private launchCarryTimer = 0;
+  private carExitTimer = 0;
   private railTrick = false;
   private launchedFromRail = false;
   private longGrindTier = 0;
@@ -184,7 +189,10 @@ export class CharacterController {
     this.doubleJumpSpin = 0;
     this.doubleJumpSpinTimer = 0;
     this.launchCarryTimer = 0;
+    this.carExitTimer = 0;
     this.boardMode = false;
+    this.carMode = false;
+    this.sprintTimer = 0;
     this.grinding = false;
     this.grindRail = null;
     this.grindSpeed = 0;
@@ -446,9 +454,34 @@ export class CharacterController {
       ix *= inv;
       iz *= inv;
     }
-    const targetSpeed = mag * lerp(m.walkSpeed, m.runSpeed, clamp(input.sprint, 0, 1));
+    const targetSpeed = mag * (this.carMode ? defaultCar.topSpeed : lerp(m.walkSpeed, m.runSpeed, clamp(input.sprint, 0, 1)));
     const tx = ix * targetSpeed;
     const tz = iz * targetSpeed;
+
+    // --- Car Mode trigger: sprint continuously for > 2 seconds to transform into a car! ---
+    if (this.grounded && !this.boardMode) {
+      const sprintingNow = input.sprint > 0.5 && mag > 0.2 && this.speed > m.walkSpeed * 1.1;
+      if (sprintingNow) {
+        this.sprintTimer += dt;
+        this.carExitTimer = 0;
+        if (this.sprintTimer >= defaultCar.sprintTriggerTime) {
+          this.carMode = true;
+        }
+      } else {
+        this.sprintTimer = 0;
+        if (this.carMode) {
+          this.carExitTimer += dt;
+          if (this.carExitTimer >= defaultCar.exitGraceTime || this.speed < m.walkSpeed * 0.85) {
+            this.carMode = false;
+            this.carExitTimer = 0;
+          }
+        }
+      }
+    } else if (this.boardMode) {
+      this.carMode = false;
+      this.sprintTimer = 0;
+      this.carExitTimer = 0;
+    }
 
     // --- Acceleration with braking and turnarounds ---
     const dvx = tx - this.vx;
@@ -457,7 +490,7 @@ export class CharacterController {
     let rate: number;
     if (targetSpeed < 1e-3) rate = m.groundDeceleration;
     else if (this.vx * tx + this.vz * tz < 0) rate = m.turnaroundDeceleration;
-    else rate = m.groundAcceleration;
+    else rate = this.carMode ? defaultCar.acceleration : m.groundAcceleration;
     if (!this.grounded) {
       rate *= m.airControl;
       // After launching off a rail, preserve forward momentum unless the player actively brakes backward.
@@ -478,7 +511,9 @@ export class CharacterController {
     let wantYaw = this.yaw;
     if (mag > 0.05) wantYaw = Math.atan2(ix, iz);
     else if (speed > 0.3) wantYaw = Math.atan2(this.vx, this.vz);
-    const turnRate = lerp(m.turnRateSlow, m.turnRateFast, clamp(speed / m.runSpeed, 0, 1));
+    const turnRate = this.carMode
+      ? defaultCar.turnRate
+      : lerp(m.turnRateSlow, m.turnRateFast, clamp(speed / m.runSpeed, 0, 1));
     this.yaw = stepAngle(this.yaw, wantYaw, turnRate * dt * (this.grounded ? 1 : 0.6));
     this.yawRate = angleDelta(prevYaw, this.yaw) / dt;
     const fwd = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
@@ -578,6 +613,8 @@ export class CharacterController {
         this.grindS = latch.s;
         this.grinding = true;
         this.boardMode = true;
+        this.carMode = false;
+        this.sprintTimer = 0;
         this.doubleJumpSpinTimer = 0;
         this.doubleJumpSpin = 0;
         this.grindDuration = 0;
@@ -642,14 +679,15 @@ export class CharacterController {
       this.grounded = false;
     }
 
-    // Smoothly anticipate skateboard mode when airborne near a rail, and shift back to robot right before touching down.
+    // Smoothly anticipate skateboard mode when airborne near a rail, and shift back to robot as he gets close to the ground.
     if (!this.grounded && !this.grinding) {
       const approaching =
         this.rails.length > 0 &&
         this.vy <= 3.6 &&
-        isApproachingRail(this.rails, this.x, this.y, this.z, 1.3, 1.05, 0.75, this.reLatchRailId);
-      const descendingToFloor = this.y < 0.55 && this.vy < -1.0 && !approaching;
+        isApproachingRail(this.rails, this.x, this.y, this.z, 1.35, 1.15, 0.8, this.reLatchRailId);
+      const descendingToFloor = this.y < 0.72 && this.vy < -0.5 && !approaching;
       this.boardMode = approaching || (this.launchedFromRail && !descendingToFloor);
+      if (this.boardMode) this.carMode = false;
     } else if (this.grounded) {
       this.boardMode = false;
     }

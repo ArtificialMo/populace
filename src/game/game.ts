@@ -22,7 +22,7 @@ import { createSparkFx, type SparkFx } from "../render/sparkFx.ts";
 import { AdaptiveResolution } from "../render/adaptiveResolution.ts";
 import { reflections as reflectionConfig } from "../config/graphics.ts";
 import { createRobot, type RobotRig } from "../robot/robotModel.ts";
-import { createSkateboard, type SkateboardRig } from "../robot/skateboardMesh.ts";
+import { createRobotCar, createSkateboard, type SkateboardRig } from "../robot/skateboardMesh.ts";
 import { addRimLine } from "../render/rimLight.ts";
 import { addRobotShading } from "../render/robotShading.ts";
 import { createGlints, type Glints } from "../render/glint.ts";
@@ -72,6 +72,7 @@ export class Game {
   readonly sparkFx: SparkFx;
   readonly robot: RobotRig;
   readonly skateboard: SkateboardRig;
+  readonly car: SkateboardRig;
   readonly animator: RobotAnimator;
   readonly resolution: AdaptiveResolution;
   readonly touch: TouchSource;
@@ -100,6 +101,7 @@ export class Game {
   readonly sound: Sound = createSound();
   private wasBracing = false;
   private wasBoardMode = false;
+  private wasCarMode = false;
   private cpuMs = 0;
   private landedAccum = 0;
   private jumpedAccum = false;
@@ -147,12 +149,14 @@ export class Game {
     this.sparkFx = createSparkFx(scene);
     this.robot = createRobot(scene);
     this.skateboard = createSkateboard(scene, this.robot.root);
+    this.car = createRobotCar(scene, this.robot.root);
     const nonCasters = new Set<AbstractMesh>(this.robot.eyes);
     for (const m of this.robot.meshes) {
       if (!nonCasters.has(m) && m.name !== "glint") this.env.addShadowCaster(m as AbstractMesh);
     }
     this.env.addShadowCaster(this.skateboard.mesh);
-    this.animator = new RobotAnimator(this.robot, this.skateboard);
+    this.env.addShadowCaster(this.car.mesh);
+    this.animator = new RobotAnimator(this.robot, this.skateboard, this.car);
 
     this.controller = new CharacterController(flatWorld, undefined, undefined, this.rails);
     this.controller.yaw = Math.PI * 0.82; // face the camera slightly at the start — say hello
@@ -360,6 +364,7 @@ export class Game {
       trickLanded: this.trickLandedAccum,
       doubleJumpSpin: c.doubleJumpSpin,
       boardMode: c.boardMode,
+      carMode: c.carMode,
       cameraYawRelative: Math.atan2(Math.sin(this.camera.yaw + Math.PI - root.rotation.y), Math.cos(this.camera.yaw + Math.PI - root.rotation.y)),
     });
 
@@ -367,6 +372,11 @@ export class Game {
       this.wasBoardMode = c.boardMode;
       this.sound.morph(c.boardMode);
       this.sparkFx.burst(rx, ry + 0.25, rz, c.boardMode ? 22 : 16);
+    }
+    if (c.carMode !== this.wasCarMode) {
+      this.wasCarMode = c.carMode;
+      this.sound.morph(c.carMode);
+      this.sparkFx.burst(rx, ry + 0.28, rz, c.carMode ? 26 : 16);
     }
 
     const ft = this.followTarget();
@@ -458,6 +468,7 @@ export class Game {
     window.removeEventListener("resize", this.onResize);
     this.railsVisual.dispose();
     this.skateboard.dispose();
+    this.car.dispose();
     this.sparkFx.dispose();
     this.sound.dispose();
     this.input.dispose();
