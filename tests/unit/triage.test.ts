@@ -97,11 +97,14 @@ describe("ranking", () => {
     expect(sel.fixes).toEqual([]);
   });
 
-  it("ranks by weighted likes so established accounts lead clusters over brand-new accounts", () => {
+  it("ranks purely by likes regardless of account age and allows 0-like top replies when minLikes is 0", () => {
     const established = reply("Add a glowing jetpack", 10, "veteran");
     const newbie: XReply = { ...reply("Add a glowing jetpack", 20, "brandnew"), authorCreatedAt: "2026-11-21T00:00:00Z" };
     const [top] = rank(screen([newbie, established], opts));
-    expect(top!.primary.author).toBe("veteran");
-    expect(top!.score).toBe(15.13); // 10*1 + 20*0.25 + 0.5*0.25 = 15.125 -> 15.13
+    expect(top!.primary.author).toBe("brandnew");
+    expect(top!.score).toBe(30.5); // 20 + 10 + 0.5 supporter bonus
+    const zeroLike = select(rank(screen([reply("Add a tiny hat", 0, "first")], opts)), 3, 5, 0);
+    expect(zeroLike.features).toHaveLength(1);
+    expect(zeroLike.features[0]!.primary.author).toBe("first");
   });
 });
