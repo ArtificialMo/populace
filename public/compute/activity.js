@@ -1,10 +1,21 @@
+const VOTING_HOURS = 6;
 const claimed = document.querySelector("#claimed-count");
 const claimedNote = document.querySelector("#claimed-note");
 const codingSummary = document.querySelector("#coding-summary");
 const credited = document.querySelector("#credited-count");
 const onlineEls = document.querySelectorAll("[data-online-count]");
 const details = document.querySelector(".contributor-details");
+const cycleBanner = document.querySelector("#cycle-banner");
+const cycleBadge = document.querySelector("#cycle-badge");
+const cycleStatus = document.querySelector("#cycle-status");
+const cycleTimer = document.querySelector("#cycle-timer");
+const cycleLink = document.querySelector("#cycle-link");
+
 let creditsLoaded = false;
+let latestVersion = null;
+let latestPublishedMs = null;
+let latestTweetUrl = "https://x.com/populace_fun";
+let queueState = { waiting: 0, busy: 0, online: 0 };
 
 async function readCounter(path) {
   const response = await fetch(path, { signal: AbortSignal.timeout(8_000) });
@@ -16,11 +27,90 @@ function setOnline(text) {
   for (const el of onlineEls) el.textContent = text;
 }
 
+function padVersion(n) {
+  return `#${String(n).padStart(3, "0")}`;
+}
+
+function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+  const s = String(totalSec % 60).padStart(2, "0");
+  return `${h}:${m}:${s}`;
+}
+
+function renderCycleBanner() {
+  if (!cycleBanner || !cycleBadge || !cycleStatus || !cycleTimer || !cycleLink) return;
+  if (latestVersion === null || latestPublishedMs === null) return;
+
+  const currentTag = padVersion(latestVersion);
+  const nextTag = padVersion(latestVersion + 1);
+  const votingEndsMs = latestPublishedMs + VOTING_HOURS * 3600 * 1000;
+  const remaining = votingEndsMs - Date.now();
+  cycleLink.href = latestTweetUrl || "https://x.com/populace_fun";
+
+  if (remaining > 0) {
+    cycleBanner.dataset.phase = "voting";
+    cycleBadge.textContent = `Voting open · ${currentTag}`;
+    cycleStatus.textContent = `Voting on ${currentTag} ends in`;
+    cycleTimer.textContent = formatDuration(remaining);
+    cycleTimer.hidden = false;
+    cycleLink.innerHTML = 'Vote on X <span aria-hidden="true">↗</span>';
+    return;
+  }
+
+  cycleBanner.dataset.phase = "dev";
+  cycleTimer.hidden = true;
+  if (queueState.busy > 0) {
+    cycleBadge.textContent = `Development begun · ${nextTag}`;
+    cycleStatus.textContent = `Voting ended — AI is building ${nextTag} right now.`;
+    cycleLink.innerHTML = 'View tweet <span aria-hidden="true">↗</span>';
+  } else if (queueState.waiting > 0) {
+    cycleBadge.textContent = `Development begun · ${nextTag}`;
+    cycleStatus.textContent = `Voting ended — ${nextTag} is queued for a contributor.`;
+    cycleLink.innerHTML = 'View tweet <span aria-hidden="true">↗</span>';
+  } else {
+    cycleBadge.textContent = `Voting ended · ${nextTag} next`;
+    cycleStatus.textContent = `Voting ended — waiting for top replies to start ${nextTag}.`;
+    cycleLink.innerHTML = 'Reply on X <span aria-hidden="true">↗</span>';
+  }
+}
+
+async function refreshVersions() {
+  if (document.hidden) return;
+  try {
+    const data = await readCounter("/versions.json");
+    const versions = Array.isArray(data.versions) ? data.versions : [];
+    const latest = versions.find((v) => v.version === data.latest) ?? versions[0];
+    if (latest && Number.isSafeInteger(latest.version) && latest.publishedAt) {
+      const parsed = Date.parse(latest.publishedAt);
+      if (Number.isFinite(parsed)) {
+        latestVersion = latest.version;
+        latestPublishedMs = parsed;
+        latestTweetUrl = typeof latest.tweetUrl === "string" && latest.tweetUrl.startsWith("https://")
+          ? latest.tweetUrl
+          : "https://x.com/populace_fun";
+        renderCycleBanner();
+      }
+    }
+  } catch {
+    if (cycleBadge && latestVersion === null) {
+      cycleBadge.textContent = "Cycle status unavailable";
+      if (cycleStatus) cycleStatus.textContent = "Check @populace_fun on X for the latest update.";
+    }
+  }
+}
+
 async function refreshClaims() {
   if (document.hidden) return;
   try {
-    const { busy, online: standby } = await readCounter("/v1/coding/status");
+    const { waiting, busy, online: standby } = await readCounter("/v1/coding/status");
     const active = Number.isSafeInteger(busy) ? busy : null;
+    queueState = {
+      waiting: Number.isSafeInteger(waiting) ? waiting : 0,
+      busy: active ?? 0,
+      online: Number.isSafeInteger(standby) ? standby : 0,
+    };
     claimed.textContent = active !== null ? active.toLocaleString() : "—";
     if (claimedNote) {
       claimedNote.textContent =
@@ -30,6 +120,7 @@ async function refreshClaims() {
       codingSummary.textContent = active && active > 0 ? ` · ${active.toLocaleString()} coding` : "";
     }
     setOnline(Number.isSafeInteger(standby) ? standby.toLocaleString() : "—");
+    renderCycleBanner();
   } catch {
     claimed.textContent = "—";
     if (claimedNote) claimedNote.textContent = "Status unavailable";
@@ -58,6 +149,13 @@ details.addEventListener("toggle", () => {
   refreshClaims();
   if (!creditsLoaded) showCredits();
 });
+
+refreshVersions();
 refreshClaims();
+setInterval(renderCycleBanner, 1_000);
 setInterval(refreshClaims, 30_000);
-document.addEventListener("visibilitychange", refreshClaims);
+setInterval(refreshVersions, 60_000);
+document.addEventListener("visibilitychange", () => {
+  refreshClaims();
+  refreshVersions();
+});

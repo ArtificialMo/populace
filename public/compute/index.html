@@ -10,10 +10,10 @@
   <title>Populace Contributor</title>
   <link rel="canonical" href="https://populace.fun/compute/">
   <link rel="icon" href="/compute/robot.svg?v=5" type="image/svg+xml">
-  <link rel="stylesheet" href="/compute/style.css?v=13">
+  <link rel="stylesheet" href="/compute/style.css?v=14">
   <script src="/compute/copy.js?v=3" defer></script>
   <script src="/compute/mascot.js" defer></script>
-  <script src="/compute/activity.js?v=6" defer></script>
+  <script src="/compute/activity.js?v=7" defer></script>
 </head>
 <body>
   <main class="page">
@@ -35,6 +35,16 @@
           </svg>
         </div>
       </div>
+      <section class="cycle-banner" id="cycle-banner" aria-live="polite">
+        <div class="cycle-banner__left">
+          <span class="cycle-badge" id="cycle-badge">Loading cycle…</span>
+          <p class="cycle-status" id="cycle-status">Checking latest tweet and build status…</p>
+        </div>
+        <div class="cycle-banner__right">
+          <span class="cycle-timer" id="cycle-timer" hidden>--:--:--</span>
+          <a class="cycle-link" id="cycle-link" href="https://x.com/populace_fun" target="_blank" rel="noopener">View tweet <span aria-hidden="true">↗</span></a>
+        </div>
+      </section>
       <section class="setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Start from chat</h2>
         <p class="next">Open an empty folder in your coding agent and paste the prompt into chat.</p>
