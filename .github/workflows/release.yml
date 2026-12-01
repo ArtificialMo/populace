@@ -61,6 +61,24 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci && npx playwright install --with-deps chromium
+      - name: Guard against duplicate release
+        if: env.DRY_RUN != '1'
+        run: |
+          git fetch origin main
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { listReleases } from "./scripts/lib/releases.ts";
+            const draft = listReleases().find((r) => r.status === "draft");
+            if (!draft) process.exit(0);
+            const path = `releases/${String(draft.version).padStart(3, "0")}.json`;
+            try {
+              const remote = JSON.parse(execFileSync("git", ["show", `origin/main:${path}`], { encoding: "utf8" }));
+              if (remote.status === "published") {
+                console.error(`Release #${draft.version} is already published on origin/main (${remote.tweet?.url ?? "no url"}); aborting duplicate release.`);
+                process.exit(1);
+              }
+            } catch {}
+          '
       - run: node scripts/release/release.ts ${{ !inputs.dry_run && '--live' || '' }} --prebuilt --browser-verify --allow-dirty --video release-media/gameplay.mp4 ${{ inputs.skip_tweet && '--skip-tweet' || '' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

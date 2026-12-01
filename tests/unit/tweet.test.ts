@@ -24,7 +24,7 @@ describe("tweet composition", () => {
     const thread = composeThread(r, { votingHours: 3 });
     expect(thread).toHaveLength(1);
     expect(tweetLength(thread[0]!)).toBeLessThanOrEqual(TWEET_LIMIT);
-    expect(thread[0]).toContain("Update #012: Double Trouble");
+    expect(thread[0]).toContain("The replies just gave him Double Trouble");
     expect(thread[0]).toContain("@player_0");
     expect(thread[0]).toContain("link in bio");
     expect(thread[0]).not.toMatch(/https?:\/\//i);

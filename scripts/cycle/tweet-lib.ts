@@ -41,25 +41,24 @@ export interface ComposeOptions {
  */
 export function composeThread(r: Release, o: ComposeOptions): string[] {
   const footer = [
-    `Comment a feature. Most liked gets built next (~${Math.round(o.votingHours)}h).`,
+    `Comment what he gets next — top likes get built by AI in ~${Math.round(o.votingHours)}h.`,
     "play + help build: link in bio",
     "",
     "this tweet was automated by AI.",
   ].join("\n");
 
   const handles = [...new Set(r.credits.map((c) => c.handle))].slice(0, 3).map((h) => `@${h}`);
-  const creditSuffix = handles.length ? ` (${handles.join(" ")})` : "";
-  const header = `Update ${num(r.version)}: ${r.title}${creditSuffix}`;
+  const creditSuffix = handles.length ? ` (idea by ${handles.join(" ")})` : "";
+  const header = `The replies just gave him ${r.title}${creditSuffix}.`;
   const full = `${header}\n${r.summary}\n\n${footer}`;
   if (tweetLength(full) <= TWEET_LIMIT) return [full];
 
-  // Trim summary first so header + links + AI tagline always fit cleanly in 1 tweet.
+  // Trim summary first so header + CTA + AI tagline always fit cleanly in 1 tweet.
   const shellLen = tweetLength(`${header}\n\n\n${footer}`);
   const budget = TWEET_LIMIT - shellLen;
   if (budget > 12) {
     return [`${header}\n${trimTo(r.summary, budget)}\n\n${footer}`];
   }
-  // If header itself is huge, fall back to trimming header + footer.
   const minShell = tweetLength(`\n\n${footer}`);
   return [`${trimTo(header, Math.max(10, TWEET_LIMIT - minShell))}\n\n${footer}`];
 }
