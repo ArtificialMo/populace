@@ -1,4 +1,4 @@
-const VOTING_HOURS = 6;
+const VOTING_HOURS = 3;
 const claimed = document.querySelector("#claimed-count");
 const claimedNote = document.querySelector("#claimed-note");
 const codingSummary = document.querySelector("#coding-summary");

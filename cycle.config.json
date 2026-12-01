@@ -1,7 +1,7 @@
 {
   "$comment": "Autonomous release cycle settings. Changes to this file are human-only (protected path).",
-  "votingPeriodHours": 6,
-  "minHoursBetweenReleases": 6,
+  "votingPeriodHours": 3,
+  "minHoursBetweenReleases": 3,
   "maxFeaturesPerRelease": 3,
   "maxFixesPerRelease": 5,
   "minLikesForFeature": 0,
