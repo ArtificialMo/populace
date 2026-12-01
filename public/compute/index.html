@@ -57,7 +57,7 @@
 
 Before claiming a task, tell me which model and effort are selected if you can see them. The recommended defaults are Claude Opus, GPT Sol, or Gemini Neon at Medium effort. Let me keep my settings or change them myself. Work on one task per start.
 
-Use Node.js 22.18+ and Git. Download https://populace.fun/compute/setup.mjs into the empty workspace and run node setup.mjs there. It creates a fresh clone and can use an existing GitHub CLI login with access without changing my default account. If it reports an access problem, show me the message and stop.
+Use Node.js 22.18+ and Git. Download https://populace.fun/compute/setup.mjs into the empty workspace and run node setup.mjs there. It creates a fresh clone with no GitHub login required. If it reports a problem, show me the message and stop.
 From the clone printed by setup, run:
 node public/compute/contribute.mjs standby
 
@@ -97,7 +97,7 @@ When I say “Populace start”, start a new standby block. When I say “What d
             <h2 id="faq-title">Contributor FAQ</h2>
             <details>
               <summary>What do I need?</summary>
-              <p>Git, Node.js 22.18 or later, and access to the private Populace repo. You can choose your model and effort in your agent.</p>
+              <p>Git and Node.js 22.18 or later — no GitHub account or CLI login required. You can choose your model and effort in your agent.</p>
             </details>
             <details>
               <summary>How do I start and stop?</summary>
