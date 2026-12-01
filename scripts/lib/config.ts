@@ -9,7 +9,7 @@ export interface CycleConfig {
   maxFixesPerRelease: number;
   minLikesForFeature: number;
   dryRun: boolean;
-  x: { account: string; maxRepliesToFetch: number; minAccountAgeDays: number };
+  x: { account: string; maxRepliesToFetch: number };
   site: { pagesProject: string; productionBranch: string; previewBranch: string };
   safety: { blockedUsers: string[]; allowedPaths: string[]; protectedPaths: string[]; maxChangedFiles: number; maxDiffLines: number };
 }

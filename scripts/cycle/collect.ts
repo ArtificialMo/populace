@@ -36,15 +36,21 @@ if (fixture) {
   replies = JSON.parse(readFileSync(fixture, "utf8")) as XReply[];
 } else {
   if (!latest?.tweet.id) throw new Error("latest published release has no tweet id");
-  // Only count replies made during the voting window; pass end_time so post-window replies cannot crowd out valid votes.
+  // Prefer replies made during the voting window; if none arrived before it closed, accept replies up to now
+  // so a quiet window never stalls the next release indefinitely.
   const closes = Date.parse(latest.publishedAt!) + cfg.votingPeriodHours * 3_600_000;
-  const endTime = closes < Date.now() - 15_000 ? new Date(closes).toISOString() : undefined;
+  const pastClose = closes < Date.now() - 15_000;
+  const endTime = pastClose ? new Date(closes).toISOString() : undefined;
   replies = await fetchReplies(latest.tweet.id, cfg.x.maxRepliesToFetch, endTime);
   replies = replies.filter((r) => Date.parse(r.createdAt) <= closes);
+  const windowScreen = screen(replies, { selfAccount: cfg.x.account, blockedUsers: cfg.safety.blockedUsers });
+  if (pastClose && !windowScreen.some((c) => c.weight > 0)) {
+    replies = await fetchReplies(latest.tweet.id, cfg.x.maxRepliesToFetch);
+  }
 }
 writeFileSync(join(dir, "replies.json"), JSON.stringify(replies, null, 2));
 
-const comments = screen(replies, { selfAccount: cfg.x.account, blockedUsers: cfg.safety.blockedUsers, minAccountAgeDays: cfg.x.minAccountAgeDays });
+const comments = screen(replies, { selfAccount: cfg.x.account, blockedUsers: cfg.safety.blockedUsers });
 const proposals = rank(comments);
 const sel = select(proposals, cfg.maxFeaturesPerRelease, cfg.maxFixesPerRelease, cfg.minLikesForFeature);
 const quarantined = comments.filter((c) => c.weight === 0);

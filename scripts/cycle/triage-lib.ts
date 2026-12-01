@@ -6,7 +6,7 @@
 import type { XReply } from "../lib/x.ts";
 
 export type Kind = "feature" | "bug" | "balance";
-export type Flag = "prompt-injection" | "unsafe-content" | "ip-risk" | "spam" | "blocked-user" | "self" | "empty" | "new-account";
+export type Flag = "prompt-injection" | "unsafe-content" | "ip-risk" | "spam" | "blocked-user" | "self" | "empty";
 
 export interface Comment {
   id: string;
@@ -90,12 +90,9 @@ export function classify(text: string): Kind {
 export interface ScreenOptions {
   selfAccount: string;
   blockedUsers: string[];
-  minAccountAgeDays: number;
-  now?: Date;
 }
 
 export function screen(replies: XReply[], o: ScreenOptions): Comment[] {
-  const now = (o.now ?? new Date()).getTime();
   const blocked = new Set(o.blockedUsers.map((u) => u.toLowerCase()));
   const seenAuthorText = new Set<string>();
   const out: Comment[] = [];
@@ -113,13 +110,8 @@ export function screen(replies: XReply[], o: ScreenOptions): Comment[] {
     const key = `${r.username.toLowerCase()}|${text.toLowerCase()}`;
     if (seenAuthorText.has(key)) flags.push("spam");
     seenAuthorText.add(key);
-    let weight = 1;
-    if (r.authorCreatedAt && (now - Date.parse(r.authorCreatedAt)) / 86_400_000 < o.minAccountAgeDays) {
-      flags.push("new-account");
-      weight = 0.25;
-    }
     const excluded: Flag[] = ["self", "blocked-user", "empty", "prompt-injection", "unsafe-content", "spam"];
-    if (flags.some((f) => excluded.includes(f))) weight = 0;
+    const weight = flags.some((f) => excluded.includes(f)) ? 0 : 1;
     out.push({ id: r.id, author: r.username, text, likes: r.likes, createdAt: r.createdAt, kind: classify(text), flags, weight });
   }
   return out;

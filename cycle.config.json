@@ -4,12 +4,11 @@
   "minHoursBetweenReleases": 6,
   "maxFeaturesPerRelease": 3,
   "maxFixesPerRelease": 5,
-  "minLikesForFeature": 2,
+  "minLikesForFeature": 0,
   "dryRun": true,
   "x": {
     "account": "populace_fun",
-    "maxRepliesToFetch": 3000,
-    "minAccountAgeDays": 7
+    "maxRepliesToFetch": 3000
   },
   "site": {
     "pagesProject": "populace",

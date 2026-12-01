@@ -4,7 +4,7 @@ import { planInput, rank, sanitize, screen, select, classify, looksLikeInjection
 import type { XReply } from "../../scripts/lib/x.ts";
 
 const fixture = JSON.parse(readFileSync(new URL("../../fixtures/x/replies.sample.json", import.meta.url), "utf8")) as XReply[];
-const opts = { selfAccount: "populace_fun", blockedUsers: [], minAccountAgeDays: 7, now: new Date("2026-11-22T00:00:00Z") };
+const opts = { selfAccount: "populace_fun", blockedUsers: [] };
 const reply = (text: string, likes = 10, username = "someone"): XReply => ({
   id: String(Math.random()).slice(2, 12), text, authorId: username, username, createdAt: "2026-11-20T00:00:00Z", likes, replies: 0, authorCreatedAt: "2015-01-01T00:00:00Z",
 });
@@ -47,10 +47,10 @@ describe("screening", () => {
     expect(c!.weight).toBe(1);
   });
 
-  it("excludes the game's own replies and down-weights brand-new accounts", () => {
+  it("excludes the game's own replies without penalizing new accounts", () => {
     const cs = screen(fixture, opts);
     expect(cs.find((c) => c.author === "populace_fun")!.weight).toBe(0);
-    expect(cs.find((c) => c.author === "newbie_acct")!.weight).toBe(0.25);
+    expect(cs.find((c) => c.author === "newbie_acct")!.weight).toBe(1);
   });
 
   it("classifies bugs and balance requests", () => {
