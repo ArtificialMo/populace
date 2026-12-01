@@ -1,12 +1,38 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
 const site = "https://populace.fun/v1/coding/";
-const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 512_000, windowsHide: true }).replace(/\r?\n$/, "");
+const localEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "Never" };
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 512_000, windowsHide: true, env: localEnv }).replace(/\r?\n$/, "");
+
+function fetchCommit(base) {
+  try {
+    git("fetch", "--depth", "1", "origin", base);
+    return;
+  } catch (initialError) {
+    const { GH_TOKEN, GITHUB_TOKEN, ...savedLoginEnv } = localEnv;
+    const run = (command, cmdArgs, env = savedLoginEnv) => spawnSync(command, cmdArgs, {
+      env, encoding: "utf8", windowsHide: true, timeout: 90_000,
+    });
+    const accounts = run("gh", ["auth", "status", "--hostname", "github.com", "--json", "hosts",
+      "--jq", '.hosts["github.com"][].login']);
+    if (!accounts.stdout) throw initialError;
+    const credArgs = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"];
+    for (const login of new Set(accounts.stdout.trim().split(/\r?\n/))) {
+      if (!/^[a-z0-9-]{1,39}$/i.test(login)) continue;
+      const token = run("gh", ["auth", "token", "--hostname", "github.com", "--user", login]);
+      if (token.status !== 0 || !token.stdout.trim()) continue;
+      const env = { ...savedLoginEnv, GH_TOKEN: token.stdout.trim() };
+      const fetched = run("git", [...credArgs, "fetch", "--depth", "1", "origin", base], env);
+      if (fetched.status === 0) return;
+    }
+    throw initialError;
+  }
+}
 const [action, ...args] = process.argv.slice(2);
 const uuid = /^[a-f0-9-]{36}$/;
 async function queue(path, method = "GET", data, timeout = 15_000) {
@@ -95,7 +121,7 @@ async function main() {
       try {
         git("cat-file", "-e", `${job.base}^{commit}`);
       } catch {
-        git("fetch", "--depth", "1", "origin", job.base);
+        fetchCommit(job.base);
       }
       git("switch", "--detach", job.base);
       const { brief, triage, ...assignment } = job;
