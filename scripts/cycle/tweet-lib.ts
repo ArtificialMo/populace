@@ -1,8 +1,9 @@
 /**
- * Compose release announcements as an X thread. Pure and unit tested.
+ * Compose a release announcement as a single punchy X post. Pure and unit tested.
  * Length uses X's weighting: URLs count 23, most Latin/Cyrillic etc. count 1,
  * CJK/emoji count 2; limit 280.
  */
+import { brand } from "../../src/config/brand.ts";
 import type { Release } from "../lib/releases.ts";
 
 export const TWEET_LIMIT = 280;
@@ -30,51 +31,47 @@ export interface ComposeOptions {
 }
 
 /**
- * Thread layout:
- *  1. Headline + summary (with gameplay video attached by the release runner)
- *  2. Bio links, compute contribution, community call to action
- *  3+. What changed / fixes
- *  n. Credits (split across tweets if needed)
+ * Single-tweet release format (with gameplay video attached by the release runner):
+ *   Update #NNN: <title>
+ *   <summary> (shoutout @user)
+ *   Comment a feature. Most liked gets built next (~Nh).
+ *
+ *   play https://populace.fun/
+ *   help build https://populace.fun/compute/
+ *
+ *   this tweet was automated by AI.
  */
 export function composeThread(r: Release, o: ComposeOptions): string[] {
-  const head = [
-    `Post ${num(r.version)}: ${r.title}`,
+  const siteUrl = `${brand.siteUrl.replace(/\/$/, "")}/`;
+  const footer = [
+    `Comment a feature. Most liked gets built next (~${Math.round(o.votingHours)}h).`,
     "",
-    r.summary,
+    `play ${siteUrl}`,
+    `help build ${brand.computeUrl}`,
     "",
-    "Gameplay clip ↓",
+    "this tweet was automated by AI.",
   ].join("\n");
-  const tweets: string[] = [fit(head), fit(
-    `Try the latest build from the bio. Help it grow with spare compute: contributor link in bio. Comment ideas or bugs; the bot uses them to shape updates. Likes vote. New build in ~${Math.round(o.votingHours)}h.`,
-  )];
 
-  const lines = [...r.changes.map((c) => `• ${c}`), ...r.fixes.map((f) => `• Fixed: ${f}`)];
-  pack(tweets, "What changed:", lines);
+  const handles = [...new Set(r.credits.map((c) => c.handle))].slice(0, 3).map((h) => `@${h}`);
+  const creditSuffix = handles.length ? ` (${handles.join(" ")})` : "";
+  const header = `Update ${num(r.version)}: ${r.title}${creditSuffix}`;
+  const full = `${header}\n${r.summary}\n\n${footer}`;
+  if (tweetLength(full) <= TWEET_LIMIT) return [full];
 
-  const handles = [...new Set(r.credits.map((c) => c.handle))].map((h) => `@${h}`);
-  if (handles.length) pack(tweets, "Built from your ideas. Thank you", handles, " ");
-  tweets.push(fit("Every version stays playable. Find past versions from the game link in our bio."));
-  return tweets;
-}
-
-function fit(t: string): string {
-  if (tweetLength(t) <= TWEET_LIMIT) return t;
-  const chars = [...t];
-  while (chars.length > 0 && tweetLength(chars.join("") + "…") > TWEET_LIMIT) chars.pop();
-  return chars.join("") + "…";
-}
-
-function pack(tweets: string[], title: string, items: string[], sep = "\n"): void {
-  if (!items.length) return;
-  let cur = title + (sep === "\n" ? "\n" : " ");
-  let first = true;
-  for (const item of items) {
-    const candidate = cur + (first ? "" : sep) + item;
-    if (!first && tweetLength(candidate) > TWEET_LIMIT) {
-      tweets.push(fit(cur));
-      cur = item;
-    } else cur = candidate;
-    first = false;
+  // Trim summary first so header + links + AI tagline always fit cleanly in 1 tweet.
+  const shellLen = tweetLength(`${header}\n\n\n${footer}`);
+  const budget = TWEET_LIMIT - shellLen;
+  if (budget > 12) {
+    return [`${header}\n${trimTo(r.summary, budget)}\n\n${footer}`];
   }
-  tweets.push(fit(cur));
+  // If header itself is huge, fall back to trimming header + footer.
+  const minShell = tweetLength(`\n\n${footer}`);
+  return [`${trimTo(header, Math.max(10, TWEET_LIMIT - minShell))}\n\n${footer}`];
+}
+
+function trimTo(text: string, maxWeighted: number): string {
+  if (tweetLength(text) <= maxWeighted) return text;
+  const chars = [...text];
+  while (chars.length > 0 && tweetLength(chars.join("") + "…") > maxWeighted) chars.pop();
+  return chars.join("") + "…";
 }

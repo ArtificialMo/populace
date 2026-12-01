@@ -12,48 +12,49 @@ describe("tweet composition", () => {
     expect(tweetLength("abc")).toBe(3);
   });
 
-  it("produces a thread where every post fits", () => {
+  it("produces a single punchy tweet that fits within the limit", () => {
     const r: Release = {
       ...base,
       version: 12,
       title: "Double Trouble",
+      summary: "The robot can now double jump across the world.",
       changes: Array.from({ length: 9 }, (_, i) => `Change number ${i} with a fairly long description of what happened in the world`),
       credits: Array.from({ length: 40 }, (_, i) => ({ handle: `player_${i}`, reason: "idea" })),
     };
-    const thread = composeThread(r, { votingHours: 12 });
-    expect(thread.length).toBeGreaterThan(3);
-    for (const t of thread) expect(tweetLength(t)).toBeLessThanOrEqual(TWEET_LIMIT);
-    expect(thread[0]).toContain("Post #012: Double Trouble");
-    expect(thread.join(" ")).toContain("@player_39");
-    expect(thread[1]).toContain("contributor link in bio");
-    expect(thread.at(-1)).toContain("past versions");
+    const thread = composeThread(r, { votingHours: 3 });
+    expect(thread).toHaveLength(1);
+    expect(tweetLength(thread[0]!)).toBeLessThanOrEqual(TWEET_LIMIT);
+    expect(thread[0]).toContain("Update #012: Double Trouble");
+    expect(thread[0]).toContain("@player_0");
+    expect(thread[0]).toContain("play https://populace.fun/");
+    expect(thread[0]).toContain("help build https://populace.fun/compute/");
+    expect(thread[0]).toContain("this tweet was automated by AI.");
   });
 
-  it("never splits UTF-16 surrogate pairs or emits an orphan header tweet", () => {
+  it("never splits UTF-16 surrogate pairs on long emoji summaries", () => {
     const r: Release = {
       ...base,
       version: 13,
       title: "Emoji Test",
+      summary: "🚀".repeat(150),
       changes: ["🚀".repeat(150)],
       credits: [],
     };
-    const thread = composeThread(r, { votingHours: 12 });
-    for (const t of thread) {
-      expect(tweetLength(t)).toBeLessThanOrEqual(TWEET_LIMIT);
-      expect(t).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
-      expect(t.trim()).not.toBe("What changed:");
-    }
+    const thread = composeThread(r, { votingHours: 3 });
+    expect(thread).toHaveLength(1);
+    expect(tweetLength(thread[0]!)).toBeLessThanOrEqual(TWEET_LIMIT);
+    expect(thread[0]).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
   });
 
-  it("validates Luna-drafted threads against URL, mention, and length rules", () => {
+  it("validates single-tweet Luna drafts against URL, mention, and length rules", () => {
     const r: Release = { ...base, version: 2, credits: [{ handle: "skyhopper", reason: "double jump" }] };
     const good = [
-      "the replies gave the robot a double jump!!!\n\nplay https://populace.fun/\nhelp build https://populace.fun/compute/\n\nthis tweet was also written by AI.",
-      "every version stays playable. shoutout @skyhopper for this one. https://populace.fun/compute/",
+      "The replies gave him a double jump (@skyhopper). Comment what he gets next.\n\nplay https://populace.fun/\nhelp build https://populace.fun/compute/\n\nthis tweet was automated by AI.",
     ];
     expect(validateLunaThread(good, r)).toEqual(good);
-    expect(validateLunaThread([good[0]!, "check out https://evil.example/"], r)).toBeNull();
-    expect(validateLunaThread([good[0]!, "shoutout @uncredited_user"], r)).toBeNull();
-    expect(validateLunaThread(["a".repeat(300), good[1]!], r)).toBeNull();
+    expect(validateLunaThread([good[0]!, "extra reply"], r)).toBeNull();
+    expect(validateLunaThread(["check out https://evil.example/"], r)).toBeNull();
+    expect(validateLunaThread(["shoutout @uncredited_user"], r)).toBeNull();
+    expect(validateLunaThread(["a".repeat(300)], r)).toBeNull();
   });
 });
