@@ -2,11 +2,11 @@
   "version": 4,
   "title": "Board Mode",
   "summary": "Higher double jumps with a 360 flourish, snappier rail momentum, and smooth robot-to-skateboard grinding.",
-  "status": "draft",
-  "publishedAt": null,
+  "status": "published",
+  "publishedAt": "2026-12-01T17:05:31.922Z",
   "tweet": {
-    "id": null,
-    "url": null
+    "id": "2127811825492218097",
+    "url": "https://x.com/populace_fun/status/2127811825492218097"
   },
   "votingWindow": null,
   "changes": [
@@ -36,5 +36,5 @@
     "commentsConsidered": 1,
     "totalLikes": 0
   },
-  "commit": null
+  "commit": "26cb8098496566f09517988fd875f7e53d847693"
 }
