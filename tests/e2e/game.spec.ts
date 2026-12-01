@@ -172,3 +172,36 @@ test("grinding a rail emits flashy sparks and supports on-rail tricks", async ({
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
+
+test("double jump off a rail triggers a random quick trick and updates the combo meter", async ({ page }) => {
+  const w = await openGame(page, "quality=high&scale=0.5");
+  const result = await page.evaluate(async () => {
+    const game = (window as unknown as { __game: Game }).__game;
+    game.paused = true;
+    // Drop onto starter launch rail, grind briefly, jump off, then double jump mid-air.
+    game.controller.teleport(2.5, 0.92, 5.0, 0);
+    game.controller.grounded = false;
+    game.controller.vz = 6.5;
+    game.controller.vy = -1;
+    game.runScript([
+      { t: 0.25, moveY: 1, sprint: 1 },
+      { t: 0.18, moveY: 1, sprint: 1, jump: true },
+      { t: 0.25, moveY: 1, sprint: 1, jump: true },
+    ]);
+    game.simulate(0.5);
+    return {
+      combo: game.controller.combo,
+      comboScore: game.controller.comboScore,
+      comboMeter: game.controller.comboMeter,
+      label: game.controller.lastTrickLabel,
+      hudVisible: document.querySelector(".trick-hud")?.classList.contains("is-visible") ?? false,
+    };
+  });
+  expect(result.combo).toBeGreaterThanOrEqual(2);
+  expect(result.comboScore).toBeGreaterThan(300);
+  expect(result.comboMeter).toBeGreaterThan(0.5);
+  expect(result.label.startsWith("QUICK ")).toBe(true);
+  expect(result.hudVisible).toBe(true);
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});

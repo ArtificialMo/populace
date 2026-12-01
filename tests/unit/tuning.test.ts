@@ -14,6 +14,8 @@ describe("tuning sanity", () => {
   it("jumping", () => {
     expect(T.jumping.jumpHeight).toBeGreaterThan(0.1);
     expect(T.jumping.jumpHeight).toBeLessThan(50);
+    expect(T.jumping.doubleJumpHeight).toBeGreaterThan(0.1);
+    expect(T.jumping.doubleJumpHeight).toBeLessThan(50);
     expect(T.jumping.gravity).toBeGreaterThan(1);
     expect(T.jumping.fallGravityMultiplier).toBeGreaterThanOrEqual(1);
   });

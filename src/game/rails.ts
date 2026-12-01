@@ -228,105 +228,98 @@ export function findGrindLatch(
 let cachedRails: readonly Rail[] | null = null;
 
 /**
- * The Populace Rail Park — 12 varied rails arranged around the arena.
- * Spawn `(0, 0, 0)` and the straight `+Z` walkway stay open; the starter rail sits
- * immediately visible ahead-right so players can jump right in and chain lines.
+ * The Populace Vertical Rail Park — 11 interconnected rails across 3 height tiers
+ * (Tier 1: 0.7–1.6 m, Tier 2: 1.8–2.9 m, Tier 3: 3.1–4.5 m sky lines).
+ *
+ * Designed for continuous combo flow, double-jump climbs, and rail-to-rail transfers,
+ * while keeping spawn `(0, 0, 0)` and the straight `+Z` walkway open at ground level.
  */
 export function getDefaultRails(): readonly Rail[] {
   if (cachedRails) return cachedRails;
   cachedRails = [
-    // 1. Starter straight flatbar right ahead-right (easy first grind & showcase entry)
-    buildRail("starter-straight", [
+    // 1. Starter Launch Ramp (Tier 1 -> Tier 2): right ahead-right, climbs smoothly toward the sky line.
+    buildRail("starter-launch", [
       { x: 2.5, y: 0.72, z: 3.5 },
-      { x: 2.5, y: 0.72, z: 10.0 },
-      { x: 2.5, y: 0.78, z: 16.5 },
+      { x: 2.5, y: 1.05, z: 9.8 },
+      { x: 2.5, y: 1.72, z: 16.0 },
     ], RAIL_RADIUS, 6),
 
-    // 2. Sweeping S-curve ahead-left, rising smoothly and dipping down
-    buildRail("welcome-s-curve", [
+    // 2. Mid-Sky Wave Chain (Tier 2): directly ahead of starter launch for effortless double-jump chains.
+    buildRail("mid-sky-wave", [
+      { x: 2.5, y: 1.85, z: 18.8 },
+      { x: 2.5, y: 2.65, z: 24.5 },
+      { x: 2.5, y: 2.05, z: 30.0 },
+      { x: 2.5, y: 2.95, z: 35.5 },
+    ], RAIL_RADIUS, 7),
+
+    // 3. Apex Sky Spine (Tier 3): towering 4.4 m centerpiece arch curving from the wave rail back west.
+    buildRail("apex-sky-spine", [
+      { x: 2.0, y: 3.1, z: 37.5 },
+      { x: -4.5, y: 4.35, z: 34.0 },
+      { x: -10.5, y: 4.15, z: 26.5 },
+      { x: -13.0, y: 3.25, z: 18.5 },
+    ], RAIL_RADIUS, 7),
+
+    // 4. Welcome S-Climb (Tier 1 -> Tier 2): ahead-left sweeping S-curve rising into the west tiers.
+    buildRail("welcome-s-climb", [
       { x: -2.8, y: 0.72, z: 4.0 },
-      { x: -4.2, y: 1.05, z: 9.5 },
-      { x: -2.6, y: 1.32, z: 14.5 },
-      { x: -5.8, y: 0.85, z: 20.0 },
-    ], RAIL_RADIUS, 8),
+      { x: -4.8, y: 1.35, z: 10.0 },
+      { x: -3.2, y: 1.95, z: 16.0 },
+      { x: -7.5, y: 2.35, z: 21.5 },
+    ], RAIL_RADIUS, 7),
 
-    // 3. Wave roller rail straight beyond the starter rail (great transfer chain!)
-    buildRail("wave-roller", [
-      { x: 2.5, y: 0.82, z: 19.5 },
-      { x: 2.5, y: 1.48, z: 24.5 },
-      { x: 2.5, y: 0.88, z: 29.5 },
-      { x: 2.5, y: 1.55, z: 34.5 },
-      { x: 2.5, y: 0.85, z: 39.5 },
-    ], RAIL_RADIUS, 8),
+    // 5. West Staircase Low (Tier 1): entry into the triple-step parallel transfer ladder.
+    buildRail("stair-low", [
+      { x: -9.5, y: 0.78, z: 1.5 },
+      { x: -9.5, y: 1.05, z: 8.5 },
+      { x: -9.5, y: 0.85, z: 15.5 },
+    ], RAIL_RADIUS, 5),
 
-    // 4. Skyline Rainbow Arc curving east from the starter rail
-    buildRail("skyline-arc", [
-      { x: 5.5, y: 0.72, z: 14.0 },
-      { x: 10.0, y: 1.55, z: 13.5 },
-      { x: 14.0, y: 1.9, z: 9.5 },
-      { x: 15.5, y: 1.35, z: 4.0 },
-      { x: 13.5, y: 0.75, z: -1.5 },
-    ], RAIL_RADIUS, 8),
+    // 6. West Staircase Mid (Tier 2): parallel 2.4 m west & 1.1 m higher for side-transfer double jumps.
+    buildRail("stair-mid", [
+      { x: -11.9, y: 1.85, z: 3.0 },
+      { x: -11.9, y: 2.25, z: 10.0 },
+      { x: -11.9, y: 1.95, z: 17.0 },
+    ], RAIL_RADIUS, 5),
 
-    // 5. Twin Transfer Lower (west side)
-    buildRail("twin-low", [
-      { x: -9.5, y: 0.72, z: 1.5 },
-      { x: -9.5, y: 0.92, z: 8.5 },
-      { x: -9.5, y: 0.75, z: 15.5 },
-    ], RAIL_RADIUS, 6),
+    // 7. West Staircase Sky (Tier 3): top step of the transfer ladder, feeds straight into the Sky Bridge!
+    buildRail("stair-sky", [
+      { x: -14.3, y: 3.05, z: 4.5 },
+      { x: -14.3, y: 3.45, z: 11.5 },
+      { x: -14.3, y: 3.15, z: 18.5 },
+    ], RAIL_RADIUS, 5),
 
-    // 6. Twin Transfer Upper (parallel 2.2 m away for rail-to-rail flip transfers)
-    buildRail("twin-high", [
-      { x: -11.8, y: 1.1, z: 3.5 },
-      { x: -11.8, y: 1.55, z: 10.5 },
-      { x: -11.8, y: 1.1, z: 17.5 },
-    ], RAIL_RADIUS, 6),
+    // 8. Overhead Sky Bridge (Tier 3): spans high across the entire arena from West Sky to East Corkscrew.
+    buildRail("sky-bridge", [
+      { x: -12.5, y: 3.15, z: 8.5 },
+      { x: -4.0, y: 3.65, z: 10.5 },
+      { x: 4.5, y: 3.65, z: 10.5 },
+      { x: 12.5, y: 3.2, z: 8.5 },
+    ], RAIL_RADIUS, 7),
 
-    // 7. Crescent Sweep (southeast quadrant)
-    buildRail("crescent-se", [
-      { x: 7.5, y: 0.72, z: -2.0 },
-      { x: 11.5, y: 1.15, z: -7.5 },
-      { x: 8.5, y: 1.45, z: -13.5 },
-      { x: 2.0, y: 0.85, z: -15.5 },
-    ], RAIL_RADIUS, 8),
+    // 9. East Helical Climb (Tier 1 -> Tier 3): long sweeping spiral climbing from 0.72 m up to 3.55 m!
+    buildRail("east-helical-climb", [
+      { x: 6.8, y: 0.72, z: 2.0 },
+      { x: 12.2, y: 1.55, z: 6.5 },
+      { x: 14.5, y: 2.65, z: 13.5 },
+      { x: 11.0, y: 3.55, z: 19.5 },
+    ], RAIL_RADIUS, 7),
 
-    // 8. South-West Trick Flatbar
-    buildRail("flatbar-sw", [
-      { x: -3.5, y: 0.68, z: -5.5 },
-      { x: -7.5, y: 0.74, z: -9.5 },
-      { x: -11.5, y: 0.68, z: -13.5 },
-    ], RAIL_RADIUS, 6),
+    // 10. East Express Drop-In (Tier 3 -> Tier 1): blazing downhill plunge for max speed & sparks!
+    buildRail("east-express-drop", [
+      { x: 13.5, y: 3.25, z: 6.0 },
+      { x: 13.0, y: 2.35, z: -2.0 },
+      { x: 9.5, y: 1.35, z: -9.5 },
+      { x: 3.5, y: 0.8, z: -13.5 },
+    ], RAIL_RADIUS, 7),
 
-    // 9. Back Spine Arch (south)
-    buildRail("south-spine", [
-      { x: -6.0, y: 0.75, z: -16.0 },
-      { x: -1.0, y: 1.5, z: -19.0 },
-      { x: 5.5, y: 1.25, z: -20.5 },
-      { x: 11.5, y: 0.78, z: -17.5 },
-    ], RAIL_RADIUS, 8),
-
-    // 10. Outer North-West Ribbon
-    buildRail("outer-nw", [
-      { x: -16.5, y: 0.75, z: 14.0 },
-      { x: -14.0, y: 1.4, z: 22.0 },
-      { x: -7.5, y: 1.75, z: 27.5 },
-      { x: -0.5, y: 0.9, z: 28.5 },
-    ], RAIL_RADIUS, 8),
-
-    // 11. Outer North-East Ribbon
-    buildRail("outer-ne", [
-      { x: 8.0, y: 0.8, z: 23.0 },
-      { x: 15.0, y: 1.45, z: 22.5 },
-      { x: 21.0, y: 1.7, z: 17.0 },
-      { x: 22.5, y: 0.85, z: 9.5 },
-    ], RAIL_RADIUS, 8),
-
-    // 12. Inner East Quick Kicker Rail (connects back toward spawn)
-    buildRail("inner-east", [
-      { x: 7.2, y: 0.72, z: 2.5 },
-      { x: 8.2, y: 1.15, z: 7.5 },
-      { x: 7.2, y: 0.82, z: 12.0 },
-    ], RAIL_RADIUS, 6),
+    // 11. South Return Arch (Tier 1 -> Tier 2 -> Tier 1): loops south-west back toward spawn & West Staircase.
+    buildRail("south-return-arch", [
+      { x: 1.5, y: 0.78, z: -13.5 },
+      { x: -4.5, y: 1.95, z: -14.0 },
+      { x: -9.0, y: 1.45, z: -8.5 },
+      { x: -9.5, y: 0.78, z: -1.5 },
+    ], RAIL_RADIUS, 7),
   ];
   return cachedRails;
 }

@@ -100,9 +100,11 @@ export class Game {
   private cpuMs = 0;
   private landedAccum = 0;
   private jumpedAccum = false;
+  private doubleJumpedAccum = false;
   private grindStartedAccum = false;
   private trickStartedAccum = false;
   private trickLandedAccum = false;
+  private longGrindAccum = false;
   private scripted: ScriptedSource | null = null;
   private drawCallsTotal = 0;
   private drawCallsFrame = 0;
@@ -299,9 +301,11 @@ export class Game {
     const ticks = this.clock.advance(dt);
     this.landedAccum = 0;
     this.jumpedAccum = false;
+    this.doubleJumpedAccum = false;
     this.grindStartedAccum = false;
     this.trickStartedAccum = false;
     this.trickLandedAccum = false;
+    this.longGrindAccum = false;
     for (let i = 0; i < ticks; i++) {
       this.prev.x = c.x;
       this.prev.y = c.y;
@@ -312,10 +316,12 @@ export class Game {
       input.jumpPressed = false;
       input.trickPressed = false;
       if (c.events.jumped) this.jumpedAccum = true;
+      if (c.events.doubleJumped) this.doubleJumpedAccum = true;
       if (c.events.landed > 0) this.landedAccum = Math.max(this.landedAccum, c.events.landed);
       if (c.events.grindStarted) this.grindStartedAccum = true;
       if (c.events.trickStarted) this.trickStartedAccum = true;
       if (c.events.trickLanded) this.trickLandedAccum = true;
+      if (c.events.longGrind) this.longGrindAccum = true;
     }
 
     // Interpolate render transform between the last two fixed ticks.
@@ -369,6 +375,12 @@ export class Game {
       this.sparkFx.burst(rx, ry, rz, 64);
       this.sound.grindLatch();
     }
+    if (this.doubleJumpedAccum) {
+      this.sparkFx.burst(rx, ry, rz, c.trickKind ? 46 : 24);
+    }
+    if (this.longGrindAccum) {
+      this.sparkFx.burst(rx, ry, rz, 36);
+    }
     const grindingOnRail = c.grinding && c.railHopY < 0.08;
     if (grindingOnRail) {
       this.sparkFx.emitGrind(rx, ry, rz, c.vx, c.vy, c.vz, dt);
@@ -380,7 +392,8 @@ export class Game {
       this.groundFx.update(dt);
     }
     if (this.landedAccum > 0.5) this.sound.land(this.landedAccum);
-    if (this.jumpedAccum) this.sound.jump();
+    if (this.doubleJumpedAccum) this.sound.doubleJump();
+    else if (this.jumpedAccum) this.sound.jump();
     const bracing = c.squatProgress > 0;
     if (bracing && !this.wasBracing) this.sound.brace();
     this.wasBracing = bracing;

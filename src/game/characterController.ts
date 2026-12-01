@@ -2,12 +2,12 @@
  * Kinematic character controller. Pure TypeScript, no engine dependency:
  * deterministic at a fixed tick, unit tested in tests/unit/controller.test.ts.
  *
- * Responsibilities: acceleration/braking, facing, jump (coyote time, buffer,
- * variable height), gravity, ground contact, rail grinding, and flips/tricks.
- * Animation and effects read its public state.
+ * Responsibilities: acceleration/braking, facing, jump & double jump (coyote time,
+ * buffer, variable height), gravity, ground contact, rail grinding, flips/tricks,
+ * and the combo meter. Animation, effects, and HUD read its public state.
  */
 import { movement as defaultMovement, jumping as defaultJumping, grind as defaultGrind } from "../config/tuning.ts";
-import { clamp, lerp, stepAngle, angleDelta } from "../core/math.ts";
+import { clamp, lerp, stepAngle, angleDelta, rng } from "../core/math.ts";
 import type { InputFrame } from "../input/types.ts";
 import type { World } from "./world.ts";
 import { findGrindLatch, sampleRail, type Rail, type RailSample } from "./rails.ts";
@@ -23,6 +23,8 @@ const TRICK_CYCLE: readonly TrickKind[] = ["frontflip", "spin360", "kickflip", "
 
 export interface ControllerEvents {
   jumped: boolean;
+  /** True on the tick the character performs a mid-air double jump. */
+  doubleJumped: boolean;
   /** Impact speed (m/s, positive) if the character landed this tick, else 0. */
   landed: number;
   /** True on the tick the robot latches onto a rail. */
@@ -31,10 +33,14 @@ export interface ControllerEvents {
   trickStarted: TrickKind | null;
   /** True on the tick an on-rail trick lands back on the rail. */
   trickLanded: boolean;
+  /** True on the tick a sustained grind crosses a Long Grind bonus milestone. */
+  longGrind: boolean;
+  /** Final banked combo score (> 0) on the tick a combo finishes and banks. */
+  comboBanked: number;
 }
 
 export class CharacterController {
-  // Public, read-only-by-convention state (animation + camera + fx read these).
+  // Public, read-only-by-convention state (animation + camera + fx + HUD read these).
   x = 0;
   y = 0;
   z = 0;
@@ -50,6 +56,8 @@ export class CharacterController {
   forwardAccel = 0;
   /** Seconds since the character last left the ground (0 while grounded). */
   airTime = 0;
+  /** Remaining mid-air jumps (resets to 1 on ground contact or rail latch). */
+  airJumpsLeft = 1;
 
   // Rail grinding & trick state.
   grinding = false;
@@ -59,23 +67,38 @@ export class CharacterController {
   grindSpeed = 0;
   /** -1..1 lateral balance lean while grinding. */
   grindLean = 0;
+  /** Continuous seconds spent on the current rail grind. */
+  grindDuration = 0;
   /** Active flip/spin trick, or null when not performing a trick. */
   trickKind: TrickKind | null = null;
   /** 0..1 progress through the active trick. */
   trickProgress = 0;
   /** Vertical hop offset above the rail during an on-rail trick (m). */
   railHopY = 0;
-  /** Active combo count (resets when landing back on the floor). */
+
+  // Combo meter state.
+  /** Active combo multiplier (0 when no combo is active). */
   combo = 0;
+  /** Accumulated base points in the current combo chain. */
+  comboPoints = 0;
+  /** 0..1 remaining chain window before the combo banks. */
+  comboMeter = 0;
+  /** Highest banked combo score in this session. */
+  bestCombo = 0;
+  /** Most recently banked combo score. */
+  lastBankedScore = 0;
   /** Last performed trick or grind label for HUD callouts. */
   lastTrickLabel = "";
 
   readonly events: ControllerEvents = {
     jumped: false,
+    doubleJumped: false,
     landed: 0,
     grindStarted: false,
     trickStarted: null,
     trickLanded: false,
+    longGrind: false,
+    comboBanked: 0,
   };
 
   private coyote = 0;
@@ -86,8 +109,12 @@ export class CharacterController {
   private reLatchTimer = 0;
   private reLatchRailId: string | null = null;
   private trickTimer = 0;
+  private trickDuration = 0.54;
   private railTrick = false;
+  private launchedFromRail = false;
+  private longGrindTier = 0;
   private trickIndex = 0;
+  private readonly rand = rng(303);
   private readonly sampleBuf: RailSample = { x: 0, y: 0, z: 0, s: 0, tx: 0, ty: 0, tz: 1 };
 
   private readonly world: World;
@@ -114,6 +141,11 @@ export class CharacterController {
     return Math.hypot(this.vx, this.vz);
   }
 
+  /** Total live combo score (`basePoints × multiplier`). */
+  get comboScore(): number {
+    return this.combo > 0 ? Math.round(this.comboPoints) * this.combo : 0;
+  }
+
   /** Normalised 0 (walk) .. 1 (full run) for animation blending. */
   get runBlend(): number {
     return clamp((this.speed - this.move.walkSpeed) / (this.move.runSpeed - this.move.walkSpeed), 0, 1);
@@ -128,6 +160,10 @@ export class CharacterController {
     return Math.sqrt(2 * this.jump.gravity * this.jump.jumpHeight);
   }
 
+  get doubleJumpVelocity(): number {
+    return Math.sqrt(2 * this.jump.gravity * this.jump.doubleJumpHeight);
+  }
+
   get railJumpVelocity(): number {
     return Math.sqrt(2 * this.jump.gravity * this.grind.jumpHeight);
   }
@@ -138,17 +174,27 @@ export class CharacterController {
     this.z = z;
     this.vx = this.vy = this.vz = 0;
     this.yaw = yaw;
+    this.airJumpsLeft = 1;
     this.grinding = false;
     this.grindRail = null;
     this.grindSpeed = 0;
     this.grindLean = 0;
+    this.grindDuration = 0;
+    this.longGrindTier = 0;
+    this.launchedFromRail = false;
     this.trickKind = null;
     this.trickProgress = 0;
     this.railHopY = 0;
     this.combo = 0;
+    this.comboPoints = 0;
+    this.comboMeter = 0;
   }
 
-  private pickTrick(input: InputFrame): TrickKind {
+  private pickTrick(input: InputFrame, randomPick = false): TrickKind {
+    if (randomPick) {
+      const idx = Math.floor(this.rand() * TRICK_CYCLE.length) % TRICK_CYCLE.length;
+      return TRICK_CYCLE[idx]!;
+    }
     if (input.moveY < -0.35) return "backflip";
     if (Math.abs(input.moveX) > 0.45) return "kickflip";
     if (input.moveY > 0.35 && input.sprint > 0.5) return "frontflip";
@@ -157,21 +203,47 @@ export class CharacterController {
     return kind;
   }
 
-  private startTrick(input: InputFrame, onRail: boolean): void {
-    const kind = this.pickTrick(input);
+  private trickName(kind: TrickKind, quick: boolean): string {
+    const base =
+      kind === "frontflip" ? "FRONTFLIP" : kind === "backflip" ? "BACKFLIP" : kind === "spin360" ? "360 SPIN" : "KICKFLIP";
+    return quick ? `QUICK ${base}` : base;
+  }
+
+  private startTrick(input: InputFrame, onRail: boolean, quickRandom = false): void {
+    const kind = this.pickTrick(input, quickRandom);
     this.trickKind = kind;
     this.trickTimer = 0;
+    this.trickDuration = quickRandom ? this.grind.quickTrickDuration : this.grind.trickDuration;
     this.trickProgress = 0;
     this.railTrick = onRail;
     this.combo++;
-    this.lastTrickLabel =
-      kind === "frontflip" ? "FRONTFLIP" : kind === "backflip" ? "BACKFLIP" : kind === "spin360" ? "360 SPIN" : "KICKFLIP";
+    this.comboPoints += quickRandom ? 280 : 220;
+    this.comboMeter = 1;
+    this.lastTrickLabel = this.trickName(kind, quickRandom);
     this.events.trickStarted = kind;
     if (onRail) {
       this.grindSpeed = clamp(this.grindSpeed + this.grind.trickBoost, this.grind.minSpeed, this.grind.maxSpeed);
-    } else {
-      // Gentle playful hangtime pop so mid-air flips read cleanly.
+    } else if (!quickRandom) {
+      // Gentle playful hangtime pop so manual mid-air flips read cleanly.
       this.vy = Math.max(this.vy, 2.2);
+    }
+  }
+
+  private tickComboMeter(dt: number): void {
+    if (this.combo <= 0) return;
+    if (this.grinding || this.trickKind) {
+      this.comboMeter = 1;
+      return;
+    }
+    const drain = this.grounded ? this.grind.comboGroundDrain : this.grind.comboAirDrain;
+    this.comboMeter = Math.max(0, this.comboMeter - drain * dt);
+    if (this.comboMeter === 0) {
+      const banked = this.comboScore;
+      this.lastBankedScore = banked;
+      if (banked > this.bestCombo) this.bestCombo = banked;
+      this.events.comboBanked = banked;
+      this.combo = 0;
+      this.comboPoints = 0;
     }
   }
 
@@ -185,10 +257,13 @@ export class CharacterController {
     const j = this.jump;
     const gr = this.grind;
     this.events.jumped = false;
+    this.events.doubleJumped = false;
     this.events.landed = 0;
     this.events.grindStarted = false;
     this.events.trickStarted = null;
     this.events.trickLanded = false;
+    this.events.longGrind = false;
+    this.events.comboBanked = 0;
 
     if (this.reLatchTimer > 0) {
       this.reLatchTimer = Math.max(0, this.reLatchTimer - dt);
@@ -198,13 +273,13 @@ export class CharacterController {
     // Advance active trick timer.
     if (this.trickKind) {
       this.trickTimer += dt;
-      this.trickProgress = clamp(this.trickTimer / gr.trickDuration, 0, 1);
+      this.trickProgress = clamp(this.trickTimer / this.trickDuration, 0, 1);
       if (this.railTrick && this.grinding) {
         this.railHopY = Math.sin(Math.PI * this.trickProgress) * gr.railHopHeight;
       } else {
         this.railHopY = 0;
       }
-      if (this.trickTimer >= gr.trickDuration) {
+      if (this.trickTimer >= this.trickDuration) {
         const wasRailTrick = this.railTrick && this.grinding;
         this.trickKind = null;
         this.trickProgress = 0;
@@ -223,7 +298,22 @@ export class CharacterController {
       const targetLean = clamp(input.moveX, -1, 1);
       this.grindLean += (targetLean - this.grindLean) * Math.min(1, dt * 10);
 
+      // Continuous grind points & Long Grind bonus milestones!
+      this.grindDuration += dt;
+      this.comboPoints += (100 + this.grindSpeed * 12) * dt;
+      this.comboMeter = 1;
+      const tier = Math.floor(this.grindDuration / gr.longGrindStep);
+      if (tier > this.longGrindTier) {
+        this.longGrindTier = tier;
+        this.combo++;
+        this.comboPoints += 150;
+        this.lastTrickLabel = "LONG GRIND!";
+        this.events.longGrind = true;
+      }
+
       // Jump off the rail immediately (no squat delay) with lateral transfer steering.
+      // Preserves `launchedFromRail = true` and `airJumpsLeft = 1` so pressing jump again
+      // mid-air performs a double jump + random quick trick!
       if (input.jumpPressed) {
         const rx = Math.cos(cameraYaw);
         const rz = -Math.sin(cameraYaw);
@@ -236,12 +326,14 @@ export class CharacterController {
         this.reLatchRailId = rail.id;
         this.reLatchTimer = gr.reLatchCooldown;
         this.vy = this.railJumpVelocity;
-        this.vx += steerX * 2.1;
-        this.vz += steerZ * 2.1;
+        this.vx += steerX * 2.2;
+        this.vz += steerZ * 2.2;
         this.grounded = false;
         this.jumping = true;
         this.coyote = 0;
         this.jumpBuffer = 0;
+        this.airJumpsLeft = 1;
+        this.launchedFromRail = true;
         this.railHopY = 0;
         this.railTrick = false;
         this.events.jumped = true;
@@ -255,7 +347,7 @@ export class CharacterController {
 
       // On-rail flip / trick!
       if (input.trickPressed && !this.trickKind) {
-        this.startTrick(input, true);
+        this.startTrick(input, true, false);
       }
 
       const sample = sampleRail(rail, this.grindS, this.sampleBuf);
@@ -274,7 +366,7 @@ export class CharacterController {
         this.y = endSample.y + rail.radius + this.railHopY;
         this.z = endSample.z;
         this.vx = endSample.tx * this.grindDir * this.grindSpeed;
-        this.vy = Math.max(endSample.ty * this.grindDir * this.grindSpeed, 2.4);
+        this.vy = Math.max(endSample.ty * this.grindDir * this.grindSpeed, 2.6);
         this.vz = endSample.tz * this.grindDir * this.grindSpeed;
         this.grinding = false;
         this.grindRail = null;
@@ -283,6 +375,8 @@ export class CharacterController {
         this.grounded = false;
         this.jumping = false;
         this.coyote = j.coyoteTime;
+        this.airJumpsLeft = 1;
+        this.launchedFromRail = true;
         this.railHopY = 0;
         this.railTrick = false;
         return;
@@ -355,29 +449,45 @@ export class CharacterController {
     const fwd = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
     this.forwardAccel = (fwd - prevFwd) / dt;
 
-    // --- Mid-air flip / trick (dedicated trick button OR second jump tap in air) ---
-    if (!this.grounded && !this.trickKind) {
-      const airJumpTrick = input.jumpPressed && this.coyote <= 0 && this.airTime > 0.12 && this.y > 0.35;
-      if (input.trickPressed || airJumpTrick) {
-        this.startTrick(input, false);
-      }
+    // --- Dedicated manual mid-air flip / trick ---
+    if (!this.grounded && !this.trickKind && input.trickPressed) {
+      this.startTrick(input, false, false);
     }
 
-    // --- Jump: buffer + coyote time ---
+    // --- Jump & Double Jump: buffer + coyote time ---
     if (input.jumpPressed) this.jumpBuffer = j.jumpBuffer;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     this.coyote = this.grounded ? j.coyoteTime : Math.max(0, this.coyote - dt);
 
+    // Mid-air double jump when airborne past coyote time with an air jump available!
+    // If the jump came from a rail, also perform a random quick trick!
+    let didDoubleJump = false;
+    if (!this.grounded && input.jumpPressed && this.coyote <= 0 && this.airJumpsLeft > 0) {
+      this.airJumpsLeft--;
+      this.vy = this.doubleJumpVelocity;
+      this.jumping = true;
+      this.jumpBuffer = 0;
+      this.squat = 0;
+      this.events.jumped = true;
+      this.events.doubleJumped = true;
+      didDoubleJump = true;
+      if (this.launchedFromRail && !this.trickKind) {
+        this.startTrick(input, false, true);
+      }
+    }
+
     // A jump pressed on the ground braces first (squat), then launches. Coyote jumps (already
     // off the ground) launch at once: there is nothing to push against.
     let launch = false;
-    if (this.squat > 0) {
-      this.squat -= dt;
-      if (this.squat <= 0) launch = true;
-    } else if (this.jumpBuffer > 0 && this.coyote > 0) {
-      this.jumpBuffer = 0;
-      if (this.grounded && j.jumpSquat > 0) this.squat = j.jumpSquat;
-      else launch = true;
+    if (!didDoubleJump) {
+      if (this.squat > 0) {
+        this.squat -= dt;
+        if (this.squat <= 0) launch = true;
+      } else if (this.jumpBuffer > 0 && this.coyote > 0) {
+        this.jumpBuffer = 0;
+        if (this.grounded && j.jumpSquat > 0) this.squat = j.jumpSquat;
+        else launch = true;
+      }
     }
     if (launch) {
       this.squat = 0;
@@ -407,7 +517,7 @@ export class CharacterController {
     this.y += this.vy * dt;
 
     // --- Rail latch check (while airborne and not rising too steeply) ---
-    if (!this.grounded && this.rails.length > 0 && this.vy <= 2.4) {
+    if (!this.grounded && this.rails.length > 0 && this.vy <= 2.6) {
       const latch = findGrindLatch(
         this.rails,
         this.x,
@@ -428,6 +538,10 @@ export class CharacterController {
         this.grindRail = latch.rail;
         this.grindS = latch.s;
         this.grinding = true;
+        this.grindDuration = 0;
+        this.longGrindTier = 0;
+        this.launchedFromRail = false;
+        this.airJumpsLeft = 1;
         this.x = pt.x;
         this.y = pt.y + latch.rail.radius;
         this.z = pt.z;
@@ -439,7 +553,7 @@ export class CharacterController {
         this.jumping = false;
         this.airTime = 0;
         this.squat = 0;
-        // Landing a mid-air trick directly onto a rail keeps the combo going!
+        // Landing a mid-air trick directly onto a rail keeps the combo going with a speed boost!
         if (this.trickKind) {
           this.trickKind = null;
           this.trickProgress = 0;
@@ -447,6 +561,8 @@ export class CharacterController {
           this.grindSpeed = clamp(this.grindSpeed + gr.trickBoost, gr.minSpeed, gr.maxSpeed);
         }
         this.combo++;
+        this.comboPoints += this.combo > 1 ? 200 : 100;
+        this.comboMeter = 1;
         this.lastTrickLabel = this.combo > 1 ? "RAIL TRANSFER" : "RAIL GRIND";
         this.events.grindStarted = true;
         return;
@@ -463,13 +579,14 @@ export class CharacterController {
           this.trickProgress = 0;
           this.railHopY = 0;
           this.railTrick = false;
-          this.combo = 0;
         }
         this.y = hit.height;
         this.vy = 0;
         this.grounded = true;
         this.jumping = false;
         this.airTime = 0;
+        this.airJumpsLeft = 1;
+        this.launchedFromRail = false;
       } else if (this.grounded && this.y - hit.height < 0.05 && this.vy <= 0) {
         this.y = hit.height; // stick to gentle slopes/steps
       } else {
@@ -478,5 +595,7 @@ export class CharacterController {
     } else {
       this.grounded = false;
     }
+
+    this.tickComboMeter(dt);
   }
 }

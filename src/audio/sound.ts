@@ -16,6 +16,7 @@ import { sound as S } from "../config/sound.ts";
 export interface Sound {
   step(weight: number, run: number): void;
   jump(): void;
+  doubleJump(): void;
   land(impact: number): void;
   brace(): void;
   chirp(kind: "wave" | "dizzy" | "doze" | "wake"): void;
@@ -182,6 +183,15 @@ export function createSound(): Sound {
       // Push-off tap + a breathy "fft" rising with the body.
       noiseHit(t, "lowpass", 700 * p, 1, S.steps * 0.6 * vv(), 0.04 * l);
       sweep(t + 0.01, 900 * p, 2600 * p, 1.6, S.chirps * 0.35 * vv(), 0.16 * l, 0.02);
+    },
+    doubleJump() {
+      if (!ready()) return;
+      const t = now();
+      const p = vp();
+      const l = vl();
+      // Crisp air-pop + higher pitched twin upward sweep.
+      noiseHit(t, "bandpass", 1800 * p, 1.8, S.steps * 0.5 * vv(), 0.03 * l);
+      sweep(t + 0.008, 1400 * p, 3600 * p, 3.5, S.chirps * 0.45 * vv(), 0.15 * l, 0.012);
     },
     land(impact) {
       if (!ready()) return;

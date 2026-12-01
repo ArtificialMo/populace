@@ -119,12 +119,21 @@ export function mountHud(): Hud {
   );
   root.append(hint);
 
-  // Trick & grind callout chip (pops in when grinding or landing flips).
+  // Live combo meter: action label, multiplier, score, draining chain bar, and session best.
   const trickBanner = h("div", "trick-hud");
   trickBanner.setAttribute("aria-live", "polite");
+  const trickTop = h("div", "trick-hud__top");
   const trickName = h("span", "trick-hud__name", "");
   const trickCombo = h("span", "trick-hud__combo", "");
-  trickBanner.append(trickName, trickCombo);
+  trickTop.append(trickName, trickCombo);
+  const trickScoreRow = h("div", "trick-hud__score-row");
+  const trickScore = h("span", "trick-hud__score", "");
+  const trickBest = h("span", "trick-hud__best", "");
+  trickScoreRow.append(trickScore, trickBest);
+  const trickBar = h("div", "trick-hud__bar");
+  const trickFill = h("div", "trick-hud__fill");
+  trickBar.append(trickFill);
+  trickBanner.append(trickTop, trickScoreRow, trickBar);
   root.append(trickBanner);
 
   // Pause screen.
@@ -220,27 +229,47 @@ export function mountHud(): Hud {
         }
       };
       game.onFrame.push(trackHint);
-      let trickHold = 0;
+      let bankedHold = 0;
       let prevCombo = 0;
       let prevLabel = "";
+      let prevBanked = 0;
       game.onFrame.push((dt: number) => {
         const c = game.controller;
-        if (c.grinding || c.trickKind) {
-          trickHold = 1.1;
+        if (c.combo > 0) {
+          bankedHold = 0;
           const label = c.lastTrickLabel || "RAIL GRIND";
           if (label !== prevLabel || c.combo !== prevCombo) {
             prevLabel = label;
             prevCombo = c.combo;
             trickName.textContent = label;
-            trickCombo.textContent = c.combo > 1 ? `×${c.combo}` : "";
-            trickBanner.classList.remove("is-pop");
+            trickCombo.textContent = `×${c.combo}`;
+            trickBanner.classList.remove("is-pop", "is-banked");
             void trickBanner.offsetWidth;
             trickBanner.classList.add("is-pop");
           }
+          trickScore.textContent = `${c.comboScore.toLocaleString()} PTS`;
+          trickBest.textContent = c.bestCombo > 0 ? `BEST ${c.bestCombo.toLocaleString()}` : "";
+          trickFill.style.transform = `scaleX(${Math.max(0, Math.min(1, c.comboMeter))})`;
+          trickBanner.dataset.tier = c.combo >= 6 ? "fire" : c.combo >= 3 ? "hot" : "base";
           trickBanner.classList.add("is-visible");
-        } else if (trickHold > 0) {
-          trickHold -= dt;
-          if (trickHold <= 0) trickBanner.classList.remove("is-visible");
+        } else if (c.lastBankedScore > 0 && c.lastBankedScore !== prevBanked) {
+          prevBanked = c.lastBankedScore;
+          prevCombo = 0;
+          prevLabel = "";
+          bankedHold = 1.6;
+          const isBest = c.lastBankedScore >= c.bestCombo && c.bestCombo > 0;
+          trickName.textContent = isBest ? "NEW BEST COMBO!" : "COMBO BANKED";
+          trickCombo.textContent = `+${c.lastBankedScore.toLocaleString()}`;
+          trickScore.textContent = `BEST ${c.bestCombo.toLocaleString()}`;
+          trickBest.textContent = "";
+          trickFill.style.transform = "scaleX(0)";
+          trickBanner.dataset.tier = isBest ? "fire" : "base";
+          trickBanner.classList.add("is-visible", "is-banked");
+        } else if (bankedHold > 0) {
+          bankedHold -= dt;
+          if (bankedHold <= 0) trickBanner.classList.remove("is-visible", "is-banked");
+        } else {
+          trickBanner.classList.remove("is-visible");
         }
       });
       startPerfOverlay(game, perf);

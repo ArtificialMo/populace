@@ -129,4 +129,74 @@ describe("Grind rails & tricks", () => {
     expect(c.grinding).toBe(false);
     expect(c.z).toBeGreaterThan(4);
   });
+
+  it("supports a mid-air double jump and triggers a random quick trick when double-jumping off a rail", () => {
+    // 1. Standard double jump from the floor reaches higher than a single jump.
+    const floor = new CharacterController(flatWorld);
+    run(floor, { jumpPressed: true, jumpHeld: true }, 0.28);
+    expect(floor.grounded).toBe(false);
+    expect(floor.airJumpsLeft).toBe(1);
+    floor.step({ ...emptyInput(), jumpPressed: true, jumpHeld: true }, 0, DT);
+    expect(floor.events.doubleJumped).toBe(true);
+    expect(floor.airJumpsLeft).toBe(0);
+    expect(floor.vy).toBeGreaterThan(5);
+
+    // 2. Double-jumping after jumping off a rail automatically starts a random quick trick.
+    const rail = buildRail("test-dj-rail", [
+      { x: 0, y: 0.75, z: 0 },
+      { x: 0, y: 0.75, z: 24 },
+    ]);
+    const c = new CharacterController(flatWorld, undefined, undefined, [rail]);
+    c.teleport(0, 0.9, 2, 0);
+    c.grounded = false;
+    c.vz = 6;
+    c.vy = -1;
+    run(c, { moveY: 1 }, 0.15);
+    expect(c.grinding).toBe(true);
+
+    // First jump off rail.
+    c.step({ ...emptyInput(), moveY: 1, jumpPressed: true, jumpHeld: true }, 0, DT);
+    expect(c.grinding).toBe(false);
+    expect(c.airJumpsLeft).toBe(1);
+
+    // Second jump in mid-air -> double jump + automatic quick trick!
+    run(c, { moveY: 1, jumpHeld: true }, 0.12);
+    c.step({ ...emptyInput(), moveY: 1, jumpPressed: true, jumpHeld: true }, 0, DT);
+    expect(c.events.doubleJumped).toBe(true);
+    expect(c.trickKind).not.toBeNull();
+    expect(c.lastTrickLabel.startsWith("QUICK ")).toBe(true);
+    expect(c.combo).toBeGreaterThanOrEqual(2);
+  });
+
+  it("accumulates combo score on long grinds, holds meter briefly, and banks into bestCombo", () => {
+    const rail = buildRail("test-combo-rail", [
+      { x: 0, y: 0.75, z: 0 },
+      { x: 0, y: 0.75, z: 40 },
+    ]);
+    const c = new CharacterController(flatWorld, undefined, undefined, [rail]);
+    c.teleport(0, 0.9, 2, 0);
+    c.grounded = false;
+    c.vz = 6;
+    c.vy = -1;
+    let sawLongGrind = false;
+    for (let i = 0; i < Math.round(1.6 / DT); i++) {
+      c.step({ ...emptyInput(), moveY: 1, sprint: 1 }, 0, DT);
+      if (c.events.longGrind) sawLongGrind = true;
+    }
+    expect(sawLongGrind).toBe(true);
+    expect(c.combo).toBeGreaterThanOrEqual(2);
+    expect(c.comboScore).toBeGreaterThan(400);
+    expect(c.comboMeter).toBe(1);
+
+    // Jump sideways off the rail so the robot lands on the floor; wait for the meter to drain and bank.
+    c.step({ ...emptyInput(), moveX: 1, jumpPressed: true, jumpHeld: false }, 0, DT);
+    let banked = 0;
+    for (let i = 0; i < Math.round(4.0 / DT); i++) {
+      c.step({ ...emptyInput(), moveX: i < 40 ? 1 : 0 }, 0, DT);
+      if (c.events.comboBanked > 0) banked = c.events.comboBanked;
+    }
+    expect(banked).toBeGreaterThan(400);
+    expect(c.bestCombo).toBe(banked);
+    expect(c.combo).toBe(0);
+  });
 });

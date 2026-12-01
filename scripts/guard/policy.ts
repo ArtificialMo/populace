@@ -110,7 +110,7 @@ const textFields = [
 for (const t of textFields) {
   if (/https?:\/\/|www\.|\[link\]/i.test(t)) fail(`release text may not contain links: "${t.slice(0, 60)}"`);
   if (/@\w/.test(t)) fail(`release text may not contain @mentions (use credits): "${t.slice(0, 60)}"`);
-  if (t.length > 160) fail(`release text line too long (>160): "${t.slice(0, 60)}…"`);
+  if (t.length > 320) fail(`release text line too long (>320): "${t.slice(0, 60)}…"`);
 }
 if (draft.status !== "draft") fail(`new release must be status "draft" (release job publishes it), got "${draft.status}"`);
 

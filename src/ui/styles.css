@@ -145,18 +145,27 @@ html, body {
 }
 .trick-btn.is-down { transform: scale(0.9); background: var(--ink); color: var(--accent); }
 
-/* ---------- Grind & Trick callout ---------- */
+/* ---------- Grind & Trick Combo Meter ---------- */
 .trick-hud {
   position: absolute; left: 50%; bottom: calc(74px + var(--safe-b)); transform: translateX(-50%) translateY(8px);
-  display: inline-flex; align-items: center; gap: 8px; padding: 7px 15px; border-radius: 999px;
-  background: rgba(15, 15, 18, 0.84); color: var(--paper); border: 1px solid rgba(255, 255, 255, 0.16);
+  display: grid; gap: 5px; min-width: 196px; padding: 9px 15px 10px; border-radius: 16px;
+  background: rgba(15, 15, 18, 0.86); color: var(--paper); border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  font: 800 13px/1 var(--font); letter-spacing: 0.06em; opacity: 0; pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+  font: 800 13px/1 var(--font); letter-spacing: 0.05em; opacity: 0; pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1), border-color 0.2s ease;
 }
 .trick-hud.is-visible { opacity: 1; transform: translateX(-50%) translateY(0); }
-.trick-hud.is-pop { transform: translateX(-50%) scale(1.08); }
-.trick-hud__combo { color: var(--accent); font-variant-numeric: tabular-nums; }
+.trick-hud.is-pop { transform: translateX(-50%) scale(1.07); }
+.trick-hud[data-tier="hot"] { border-color: rgba(255, 140, 60, 0.55); }
+.trick-hud[data-tier="fire"] { border-color: rgba(255, 195, 65, 0.85); box-shadow: 0 8px 28px rgba(255, 90, 36, 0.32); }
+.trick-hud__top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.trick-hud__combo { color: var(--accent); font-size: 16px; font-variant-numeric: tabular-nums; }
+.trick-hud[data-tier="fire"] .trick-hud__combo { color: #ffc642; }
+.trick-hud__score-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; opacity: 0.86; }
+.trick-hud__best { opacity: 0.65; }
+.trick-hud__bar { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.trick-hud__fill { height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, var(--accent), #ffc642); border-radius: 4px; }
 
 /* ---------- Time travel panel ---------- */
 .tt {

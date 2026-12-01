@@ -1,0 +1,40 @@
+{
+  "version": 3,
+  "title": "Double Air",
+  "summary": "Double jump into the skyline, pull random quick tricks off rails, and rack up huge combos on a 3-tier rail park.",
+  "status": "draft",
+  "publishedAt": null,
+  "tweet": {
+    "id": null,
+    "url": null
+  },
+  "votingWindow": null,
+  "changes": [
+    "Double jump anywhere in mid-air (and reset your double jump every time you latch onto a rail)",
+    "Double-jumping off a rail automatically triggers a snappy random quick trick with a celebratory spark burst",
+    "Live combo meter with multiplier, draining chain window, Long Grind bonuses, and session Best Combo tracking",
+    "Redesigned 3-tier vertical rail park featuring a starter launch ramp, sky waves, triple-step transfer staircase, helical climb, downhill express, and overhead sky bridge"
+  ],
+  "fixes": [],
+  "winners": [
+    {
+      "postId": "2127713735930159460",
+      "author": "CarboyStudios",
+      "summary": "Add double jump with random rail quick tricks, a live combo meter, and a vertical rail park layout",
+      "likes": 1,
+      "kind": "feature"
+    }
+  ],
+  "credits": [
+    {
+      "handle": "CarboyStudios",
+      "reason": "suggested double jump, rail quick tricks, combo meter, and vertical rail layout",
+      "postId": "2127713735930159460"
+    }
+  ],
+  "stats": {
+    "commentsConsidered": 7,
+    "totalLikes": 1
+  },
+  "commit": null
+}

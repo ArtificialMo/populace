@@ -48,32 +48,41 @@ export const jumping = {
   jumpMomentumKeep: 1,
   /** Brace before take-off: a jump pressed on the ground crouches this long, then launches. s (0 = instant) */
   jumpSquat: 0.09,
+  /** Apex height of the mid-air double jump. m */
+  doubleJumpHeight: 1.1,
 } as const;
 
 export const grind = {
   /** Minimum speed while grinding so the robot always keeps exciting momentum. m/s */
   minSpeed: 5.8,
   /** Top grind speed when pushing forward / going downhill / after tricks. m/s */
-  maxSpeed: 11.5,
+  maxSpeed: 12.0,
   /** Acceleration along the rail when holding forward / sprint. m/s² */
   accel: 8.5,
   /** Gravity acceleration along rail slopes (downhill speeds up, uphill slows down). m/s² */
   slopeGravity: 12,
   /** Horizontal capture radius when landing on a rail. m */
-  latchRadius: 0.58,
+  latchRadius: 0.6,
   /** Vertical capture window above / below the rail top. m */
   latchHeightAbove: 0.45,
-  latchHeightBelow: 0.38,
+  latchHeightBelow: 0.4,
   /** Jump height when popping off a rail (slightly higher than ground jump for transfers). m */
   jumpHeight: 1.55,
   /** Cooldown before re-latching onto the same rail after jumping off. s */
   reLatchCooldown: 0.22,
   /** Duration of a flip or spin trick. s */
   trickDuration: 0.54,
+  /** Duration of the snappy random quick trick on a rail double-jump. s */
+  quickTrickDuration: 0.36,
   /** Speed boost awarded when performing an on-rail trick or landing a combo. m/s */
   trickBoost: 1.6,
   /** Peak height of the quick hop during an on-rail trick. m */
   railHopHeight: 0.48,
+  /** Seconds of continuous grinding between automatic Long Grind multiplier bonuses. s */
+  longGrindStep: 1.25,
+  /** Combo meter drain rate while airborne (1/s) and while grounded (1/s). */
+  comboAirDrain: 0.2,
+  comboGroundDrain: 0.65,
 } as const;
 
 export const camera = {
