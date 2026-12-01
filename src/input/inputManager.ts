@@ -8,6 +8,7 @@ import { emptyInput, type InputFrame, type InputSource } from "./types.ts";
 export class InputManager {
   readonly frame: InputFrame = emptyInput();
   private latchedJump = false;
+  private latchedTrick = false;
   enabled = true;
 
   readonly sources: InputSource[];
@@ -29,6 +30,7 @@ export class InputManager {
     f.zoom = 0;
     f.jumpPressed = false;
     f.jumpHeld = false;
+    f.trickPressed = false;
     if (!this.enabled) return f;
     for (const s of this.sources) s.poll(f, dt);
     const len = Math.hypot(f.moveX, f.moveY);
@@ -38,6 +40,8 @@ export class InputManager {
     }
     if (f.jumpPressed) this.latchedJump = true;
     f.jumpPressed = this.latchedJump;
+    if (f.trickPressed) this.latchedTrick = true;
+    f.trickPressed = this.latchedTrick;
     return f;
   }
 
@@ -45,6 +49,8 @@ export class InputManager {
   consumeJump(): void {
     this.latchedJump = false;
     this.frame.jumpPressed = false;
+    this.latchedTrick = false;
+    this.frame.trickPressed = false;
   }
 
   dispose(): void {

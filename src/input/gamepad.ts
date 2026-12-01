@@ -6,6 +6,7 @@ import type { InputFrame, InputSource } from "./types.ts";
 /** Standard-mapping gamepads: left stick move, right stick look, A jump, L3/RT sprint, bumpers zoom. */
 export class GamepadSource implements InputSource {
   private prevJump = false;
+  private prevTrick = false;
   private lastUse = -Infinity;
 
   get active(): boolean {
@@ -33,7 +34,10 @@ export class GamepadSource implements InputSource {
       if (jump && !this.prevJump) out.jumpPressed = true;
       if (jump) out.jumpHeld = true;
       this.prevJump = jump;
-      if (look.x || look.y || jump) this.lastUse = performance.now();
+      const trick = !!(b[1]?.pressed || b[2]?.pressed || b[3]?.pressed);
+      if (trick && !this.prevTrick) out.trickPressed = true;
+      this.prevTrick = trick;
+      if (look.x || look.y || jump || trick) this.lastUse = performance.now();
       break;
     }
   }

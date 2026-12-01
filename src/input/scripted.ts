@@ -9,6 +9,7 @@ export interface ScriptStep {
   sprint?: number;
   lookYaw?: number; // rad/s while the step lasts
   jump?: boolean; // press at step start, hold for the step
+  trick?: boolean; // press trick at step start
 }
 
 export class ScriptedSource implements InputSource {
@@ -16,6 +17,7 @@ export class ScriptedSource implements InputSource {
   private index = 0;
   private stepTime = 0;
   private pressed = false;
+  private trickFired = false;
   readonly active = true;
   done = false;
 
@@ -40,6 +42,7 @@ export class ScriptedSource implements InputSource {
       this.stepTime -= step.t;
       this.index++;
       this.pressed = false;
+      this.trickFired = false;
       if (this.index >= this.steps.length) {
         if (!this.loop) {
           this.done = true;
@@ -58,6 +61,10 @@ export class ScriptedSource implements InputSource {
       if (!this.pressed) out.jumpPressed = true;
       out.jumpHeld = true;
       this.pressed = true;
+    }
+    if (step.trick && !this.trickFired) {
+      out.trickPressed = true;
+      this.trickFired = true;
     }
   }
 

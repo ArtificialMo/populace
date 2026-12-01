@@ -19,6 +19,9 @@ export interface Sound {
   land(impact: number): void;
   brace(): void;
   chirp(kind: "wave" | "dizzy" | "doze" | "wake"): void;
+  grindLatch(): void;
+  trick(): void;
+  setGrind(active: boolean, speed: number): void;
   setPaused(paused: boolean): void;
   dispose(): void;
   muted: boolean;
@@ -28,6 +31,9 @@ export function createSound(): Sound {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let noise: AudioBuffer | null = null;
+  let grindGain: GainNode | null = null;
+  let grindFilter: BiquadFilterNode | null = null;
+  let sparkTickTimer = 0;
   let muted = false;
   let paused = false;
   try {
@@ -52,6 +58,18 @@ export function createSound(): Sound {
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // Continuous metallic grind loop (silenced at gain 0 until grinding).
+    const gSrc = ctx.createBufferSource();
+    gSrc.buffer = noise;
+    gSrc.loop = true;
+    grindFilter = ctx.createBiquadFilter();
+    grindFilter.type = "bandpass";
+    grindFilter.frequency.value = 3200;
+    grindFilter.Q.value = 3.2;
+    grindGain = ctx.createGain();
+    grindGain.gain.value = 0;
+    gSrc.connect(grindFilter).connect(grindGain).connect(master);
+    gSrc.start();
     if (paused) void ctx.suspend();
   };
   // Browsers only allow audio after a user gesture. Remove listeners once unlocked.
@@ -140,6 +158,8 @@ export function createSound(): Sound {
         ctx = null;
         master = null;
         noise = null;
+        grindGain = null;
+        grindFilter = null;
       }
     },
     step(weight, run) {
@@ -204,6 +224,37 @@ export function createSound(): Sound {
       } else {
         // Surprised "hup!": a quick bright upward chirp.
         sweep(t, 1100 * p, 2600 * p, 7, v * 0.55, 0.08 * vl(), 0.008);
+      }
+    },
+    grindLatch() {
+      if (!ready()) return;
+      const t = now();
+      const p = vp();
+      // Crisp metallic clank + spark hiss burst.
+      noiseHit(t, "bandpass", 2400 * p, 6, S.grind * 0.9 * vv(), 0.06 * vl());
+      noiseHit(t, "highpass", 4200 * p, 1.2, S.grind * 0.55 * vv(), 0.09 * vl());
+    },
+    trick() {
+      if (!ready()) return;
+      const t = now();
+      const p = vp();
+      // Energetic upward whoosh + playful double chirp.
+      sweep(t, 1200 * p, 3400 * p, 5, S.chirps * 0.55 * vv(), 0.18 * vl(), 0.015);
+      sweep(t + 0.07, 1800 * p, 3800 * p, 7, S.chirps * 0.4 * vv(), 0.14 * vl(), 0.012);
+    },
+    setGrind(active, speed) {
+      if (!ctx || !grindGain || !grindFilter) return;
+      const t = ctx.currentTime;
+      const target = active && ready() ? S.grind * (0.45 + Math.min(0.65, speed / 14)) : 0;
+      grindGain.gain.setTargetAtTime(target, t, active ? 0.03 : 0.05);
+      if (active && ready()) {
+        grindFilter.frequency.setTargetAtTime(2400 + Math.min(2600, speed * 220), t, 0.04);
+        // High-frequency spark crackle pops while grinding.
+        sparkTickTimer--;
+        if (sparkTickTimer <= 0) {
+          sparkTickTimer = 2 + Math.floor(Math.random() * 4);
+          noiseHit(t, "highpass", 5200 * vp(), 1.8, S.grind * 0.35 * vv(), 0.016);
+        }
       }
     },
   };

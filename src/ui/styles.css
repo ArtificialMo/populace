@@ -135,6 +135,28 @@ html, body {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); transition: transform 0.08s ease, background 0.08s ease;
 }
 .jump-btn.is-down { transform: scale(0.9); background: var(--accent); color: var(--ink); }
+.trick-btn {
+  position: absolute; pointer-events: auto; touch-action: none;
+  right: calc(120px + var(--safe-r)); bottom: calc(max(158px, 28vh) + var(--safe-b));
+  width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--paper); background: var(--accent); border: 1.5px solid rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); transition: transform 0.08s ease, background 0.08s ease;
+}
+.trick-btn.is-down { transform: scale(0.9); background: var(--ink); color: var(--accent); }
+
+/* ---------- Grind & Trick callout ---------- */
+.trick-hud {
+  position: absolute; left: 50%; bottom: calc(74px + var(--safe-b)); transform: translateX(-50%) translateY(8px);
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 15px; border-radius: 999px;
+  background: rgba(15, 15, 18, 0.84); color: var(--paper); border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  font: 800 13px/1 var(--font); letter-spacing: 0.06em; opacity: 0; pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.trick-hud.is-visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+.trick-hud.is-pop { transform: translateX(-50%) scale(1.08); }
+.trick-hud__combo { color: var(--accent); font-variant-numeric: tabular-nums; }
 
 /* ---------- Time travel panel ---------- */
 .tt {

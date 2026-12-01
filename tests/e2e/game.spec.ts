@@ -140,3 +140,35 @@ test("high-quality gameplay stays within 50 draw calls per frame", async ({ page
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
+
+test("grinding a rail emits flashy sparks and supports on-rail tricks", async ({ page }) => {
+  const w = await openGame(page, "quality=high&scale=0.5");
+  const result = await page.evaluate(async () => {
+    const game = (window as unknown as { __game: Game }).__game;
+    game.paused = true;
+    const idleSparks = game.sparkFx.mesh.thinInstanceCount;
+    // Drop onto the starter rail (x = 2.5, y = 0.72, z = 3.5..16.5) moving +Z.
+    game.controller.teleport(2.5, 0.95, 4.5, 0);
+    game.controller.grounded = false;
+    game.controller.vz = 6;
+    game.controller.vy = -1;
+    game.runScript([
+      { t: 0.35, moveY: 1, sprint: 1 },
+      { t: 0.4, moveY: 1, sprint: 1, trick: true },
+    ]);
+    game.simulate(0.3);
+    const grinding = game.controller.grinding;
+    const grindSparks = game.sparkFx.mesh.thinInstanceCount;
+    game.simulate(0.25);
+    const combo = game.controller.combo;
+    const trickActive = game.controller.trickKind !== null || combo >= 2;
+    return { idleSparks, grinding, grindSparks, combo, trickActive, railCount: game.rails.length };
+  });
+  expect(result.railCount).toBeGreaterThanOrEqual(8);
+  expect(result.idleSparks).toBe(0);
+  expect(result.grinding).toBe(true);
+  expect(result.grindSparks).toBeGreaterThan(15);
+  expect(result.trickActive).toBe(true);
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});

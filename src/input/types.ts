@@ -18,6 +18,8 @@ export interface InputFrame {
   jumpPressed: boolean;
   /** True while jump is held (variable jump height). */
   jumpHeld: boolean;
+  /** True only on the frame trick/flip was pressed (E/F/Q, gamepad X/B/Y, touch button). */
+  trickPressed?: boolean;
 }
 
 export const emptyInput = (): InputFrame => ({
@@ -29,6 +31,7 @@ export const emptyInput = (): InputFrame => ({
   zoom: 0,
   jumpPressed: false,
   jumpHeld: false,
+  trickPressed: false,
 });
 
 export interface InputSource {

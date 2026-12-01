@@ -7,13 +7,15 @@ const LEFT = ["KeyA", "ArrowLeft"];
 const RIGHT = ["KeyD", "ArrowRight"];
 const SPRINT = ["ShiftLeft", "ShiftRight"];
 const JUMP = ["Space"];
+const TRICK = ["KeyE", "KeyF", "KeyQ"];
 
-const HANDLED = new Set([...FORWARD, ...BACK, ...LEFT, ...RIGHT, ...SPRINT, ...JUMP]);
+const HANDLED = new Set([...FORWARD, ...BACK, ...LEFT, ...RIGHT, ...SPRINT, ...JUMP, ...TRICK]);
 
 /** Keyboard (physical key codes, so WASD works on AZERTY too) + mouse look with pointer lock. */
 export class KeyboardMouseSource implements InputSource {
   private keys = new Set<string>();
   private jumpEdge = false;
+  private trickEdge = false;
   private dx = 0;
   private dy = 0;
   private wheel = 0;
@@ -87,6 +89,7 @@ export class KeyboardMouseSource implements InputSource {
     e.preventDefault();
     if (down) {
       if (JUMP.includes(code) && !this.keys.has(code)) this.jumpEdge = true;
+      if (TRICK.includes(code) && !this.keys.has(code)) this.trickEdge = true;
       this.keys.add(code);
       this.lastUse = performance.now();
     } else this.keys.delete(code);
@@ -107,7 +110,9 @@ export class KeyboardMouseSource implements InputSource {
     }
     if (this.jumpEdge) out.jumpPressed = true;
     if (this.any(JUMP)) out.jumpHeld = true;
+    if (this.trickEdge) out.trickPressed = true;
     this.jumpEdge = false;
+    this.trickEdge = false;
 
     out.lookYaw += this.dx * camera.mouseSensitivity;
     out.lookPitch += this.dy * camera.mouseSensitivity * (camera.invertY ? -1 : 1);

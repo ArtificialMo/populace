@@ -50,6 +50,32 @@ export const jumping = {
   jumpSquat: 0.09,
 } as const;
 
+export const grind = {
+  /** Minimum speed while grinding so the robot always keeps exciting momentum. m/s */
+  minSpeed: 5.8,
+  /** Top grind speed when pushing forward / going downhill / after tricks. m/s */
+  maxSpeed: 11.5,
+  /** Acceleration along the rail when holding forward / sprint. m/s² */
+  accel: 8.5,
+  /** Gravity acceleration along rail slopes (downhill speeds up, uphill slows down). m/s² */
+  slopeGravity: 12,
+  /** Horizontal capture radius when landing on a rail. m */
+  latchRadius: 0.58,
+  /** Vertical capture window above / below the rail top. m */
+  latchHeightAbove: 0.45,
+  latchHeightBelow: 0.38,
+  /** Jump height when popping off a rail (slightly higher than ground jump for transfers). m */
+  jumpHeight: 1.55,
+  /** Cooldown before re-latching onto the same rail after jumping off. s */
+  reLatchCooldown: 0.22,
+  /** Duration of a flip or spin trick. s */
+  trickDuration: 0.54,
+  /** Speed boost awarded when performing an on-rail trick or landing a combo. m/s */
+  trickBoost: 1.6,
+  /** Peak height of the quick hop during an on-rail trick. m */
+  railHopHeight: 0.48,
+} as const;
+
 export const camera = {
   /** Distance from the robot. m */
   distance: 4.8,

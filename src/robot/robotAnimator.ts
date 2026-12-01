@@ -1,5 +1,6 @@
 import { animation as A, movement } from "../config/tuning.ts";
 import { Spring, TAU, clamp, clamp01, damp, lerp, noise1, smoothstep, angleDelta, rng } from "../core/math.ts";
+import type { TrickKind } from "../game/characterController.ts";
 import { type RobotRig, type LegRig } from "./robotModel.ts";
 import { RIG } from "./rig.ts";
 import { solveLeg3D } from "./legIK.ts";
@@ -44,6 +45,20 @@ export interface AnimInput {
   cameraYawRelative: number;
   /** 0..1 progress through the pre-jump brace (0 when not bracing). */
   squat?: number;
+  /** True while grinding along a rail. */
+  grinding?: boolean;
+  /** Current grind speed (m/s). */
+  grindSpeed?: number;
+  /** -1..1 lateral balance lean while grinding. */
+  grindLean?: number;
+  /** Active flip/spin trick, if any. */
+  trickKind?: TrickKind | null;
+  /** 0..1 progress through the active trick. */
+  trickProgress?: number;
+  /** True on the frame the robot latches onto a rail. */
+  grindStarted?: boolean;
+  /** True on the frame an on-rail trick lands back on the rail. */
+  trickLanded?: boolean;
 }
 
 type Expression = "neutral" | "squint" | "wide" | "squeeze";
@@ -52,6 +67,7 @@ export class RobotAnimator {
   private phase = 0;
   private amp = 0;
   private air = new Spring(0, 3.2, 0.9);
+  private grindBlend = new Spring(0, 5.5, 0.85);
   private lean = new Spring(0, 2.4, 0.8);
   private bank = new Spring(0, 2.2, 0.8);
   private hipDrop = new Spring(0, 3.8, 0.42);
@@ -179,12 +195,20 @@ export class RobotAnimator {
     const lift = lerp(A.walkStepHeight, A.runStepHeight, run) * this.amp * g.lift;
 
     // ---- Air & events ----
-    const airW = this.air.update(s.grounded ? 0 : 1, dt);
+    const grinding = !!s.grinding;
+    const grindW = clamp01(this.grindBlend.update(grinding ? 1 : 0, dt));
+    const airW = this.air.update(s.grounded || grinding ? 0 : 1, dt);
     if (s.jumped) {
       this.stretch.impulse(1.6);
       this.headPitch.impulse(-1.2);
       this.antPitch.impulse(5);
       this.eyeScale.impulse(3);
+    }
+    if (s.grindStarted || s.trickLanded) {
+      this.hipDrop.impulse(-0.65);
+      this.stretch.impulse(-1.4);
+      this.antPitch.impulse(-5);
+      this.eyeScale.impulse(2.5);
     }
     if (s.landed > 0.5) {
       const k = clamp01(s.landed / 14);
@@ -349,14 +373,39 @@ export class RobotAnimator {
 
     // ---- Pelvis ----
     const hipDrop = clamp(this.hipDrop.update(0, dt), -A.maxLandingDrop, 0.08) + crouchDrop;
-    const pelvisYStand = RIG.pelvisHeight + pose.pelvisY + hipDrop - idleW * 0.006 * (1 + breathe) + airW * 0.02;
+    const grindLean = s.grindLean ?? 0;
+    const grindVib = grindW * Math.sin(t * 58) * 0.008;
+    const pelvisYStand = RIG.pelvisHeight + pose.pelvisY + hipDrop - idleW * 0.006 * (1 + breathe) + airW * 0.02 - grindW * 0.065 + grindVib;
     const pelvisY = lerp(pelvisYStand, A.sitPelvisHeight + dozeW * breathe * 0.003, sitW);
     const bob = pose.bob;
     r.pelvis.position.y = pelvisY;
     r.pelvis.position.z = -(dizzyStep(0).back + dizzyStep(1).back) * 0.5;
-    r.pelvis.position.x = idleW * noise1(t * 0.35, 1) * 0.012 + pose.pelvisX;
-    r.pelvis.rotation.set(pose.pelvisPitch, pose.pelvisYaw, pose.pelvisRoll + idleW * noise1(t * 0.3, 2) * 0.025);
-    r.root.rotation.z = bank + pose.rootRoll;
+    r.pelvis.position.x = idleW * noise1(t * 0.35, 1) * 0.012 + pose.pelvisX + grindW * grindLean * 0.04;
+    // Boardslide/surf stance twist while grinding.
+    const grindTwist = grindW * 0.68;
+    r.pelvis.rotation.set(
+      pose.pelvisPitch + grindW * 0.08,
+      pose.pelvisYaw + grindTwist,
+      pose.pelvisRoll + idleW * noise1(t * 0.3, 2) * 0.025 - grindW * grindLean * 0.28,
+    );
+    r.root.rotation.z = bank + pose.rootRoll - grindW * grindLean * 0.16;
+
+    // ---- Flip & Spin Tricks (full 360° body rotation around center of mass) ----
+    const trick = s.trickKind ?? null;
+    const trickP = clamp01(s.trickProgress ?? 0);
+    // Smooth ease-in-out for crisp, readable flips and spins.
+    const trickAngle = trick ? (trickP * trickP * (3 - 2 * trickP)) * TAU : 0;
+    const trickActive = trick ? Math.sin(Math.PI * trickP) : 0;
+    if (trick === "frontflip") {
+      r.pelvis.rotation.x += trickAngle;
+    } else if (trick === "backflip") {
+      r.pelvis.rotation.x -= trickAngle;
+    } else if (trick === "spin360") {
+      r.pelvis.rotation.y += trickAngle;
+    } else if (trick === "kickflip") {
+      r.pelvis.rotation.z += trickAngle;
+      r.pelvis.rotation.x += trickAngle * 0.25;
+    }
 
     // ---- Spine ----
     const st = this.stretch.update(0, dt);
@@ -385,6 +434,27 @@ export class RobotAnimator {
       tgt.y += ds.lift;
       // Foot tap (right foot): toes lift and tap the floor.
       if (i === 0 && tapW > 0) tgt.pitch -= tapW * 0.32 * Math.max(0, Math.sin(t * 10));
+      // Grind stance: feet staggered fore-and-aft on the rail centerline (boardslide).
+      if (grindW > 0.001) {
+        const front = i === 0 ? 1 : -1;
+        tgt.x = lerp(tgt.x, front * 0.03, grindW);
+        tgt.z = lerp(tgt.z, front * 0.14, grindW);
+        tgt.y = lerp(tgt.y, RIG.ankleHeight + 0.005, grindW);
+        tgt.pitch = lerp(tgt.pitch, front * -0.06, grindW);
+        tgt.yaw = lerp(tgt.yaw, -0.55, grindW);
+      }
+      // Trick pose: tuck knees tight during flips, or kick one leg out on a kickflip!
+      if (trickActive > 0.001) {
+        if (trick === "kickflip" && i === 0) {
+          tgt.x = lerp(tgt.x, 0.2, trickActive);
+          tgt.y = lerp(tgt.y, RIG.ankleHeight + 0.16, trickActive);
+          tgt.z = lerp(tgt.z, 0.18, trickActive);
+        } else {
+          tgt.y = lerp(tgt.y, RIG.ankleHeight + 0.21, trickActive);
+          tgt.z = lerp(tgt.z, (i === 0 ? 0.09 : -0.06), trickActive);
+          tgt.pitch = lerp(tgt.pitch, -0.35, trickActive);
+        }
+      }
       // Sitting on the floor: legs out in front, toes up, splayed a little.
       if (sitW > 0) {
         const side = i === 0 ? 1 : -1;
@@ -419,6 +489,20 @@ export class RobotAnimator {
       arm.shoulder.rotation.z += Math.max(0, turnLag * sideSign) * 0.6;
       arm.elbow.rotation.x = lerp(a.elbow - 0.15 * (1 - this.amp) * wParam - Math.abs(fling) * 0.5, -0.55, airW);
       arm.hand.rotation.x = -0.15;
+      // Grind balance: arms spread wide out like a surfer/skater, shifting with lateral lean.
+      if (grindW > 0.001) {
+        const balanceWave = Math.sin(t * 9.5 + sideSign * 1.1) * 0.12 - grindLean * sideSign * 0.35;
+        arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, -0.18 + sideSign * 0.15, grindW);
+        arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, sideSign * (1.28 + balanceWave), grindW);
+        arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -0.35, grindW);
+      }
+      // Trick arms: flare out on spins, tuck in on flips.
+      if (trickActive > 0.001) {
+        const spinSpread = trick === "spin360" || trick === "kickflip" ? 1.55 : 0.45;
+        arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, sideSign * spinSpread, trickActive);
+        arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, trick === "frontflip" || trick === "backflip" ? -0.95 : -0.2, trickActive);
+        arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, -1.05, trickActive);
+      }
       // Dizzy: arms drift out for balance, wobbling.
       if (dizzyW > 0) {
         arm.shoulder.rotation.z += sideSign * dizzySway * (0.55 + 0.25 * Math.sin(dT * 4 + sideSign));
@@ -512,7 +596,9 @@ export class RobotAnimator {
     if (this.squeezeTimer > 0) {
       this.squeezeTimer -= dt;
       expr = "squeeze";
-    } else if (!s.grounded && airW > 0.4) expr = "wide";
+    } else if (trickActive > 0.2) expr = "wide";
+    else if (grindW > 0.4) expr = "squint";
+    else if (!s.grounded && airW > 0.4) expr = "wide";
     else if (run > 0.7 && speed > movement.runSpeed * 0.8) expr = "squint";
     let target = expr === "squeeze" ? 0.18 : expr === "wide" ? 1.16 : expr === "squint" ? 0.72 : 1;
     // Drowsy when sitting, sleepy slits when dozing; happy squint while waving.

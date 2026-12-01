@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { CharacterController } from "../../src/game/characterController.ts";
+import { buildRail, getDefaultRails, sampleRail } from "../../src/game/rails.ts";
+import { flatWorld } from "../../src/game/world.ts";
+import { emptyInput, type InputFrame } from "../../src/input/types.ts";
+import { grind } from "../../src/config/tuning.ts";
+
+const DT = 1 / 120;
+const run = (c: CharacterController, input: Partial<InputFrame>, seconds: number, cameraYaw = 0) => {
+  const f = { ...emptyInput(), ...input };
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    c.step(f, cameraYaw, DT);
+    f.jumpPressed = false;
+    f.trickPressed = false;
+  }
+};
+
+describe("Grind rails & tricks", () => {
+  it("builds valid default rails with positive length and clear spawn", () => {
+    const rails = getDefaultRails();
+    expect(rails.length).toBeGreaterThanOrEqual(8);
+    for (const r of rails) {
+      expect(r.length).toBeGreaterThan(5);
+      expect(r.samples.length).toBeGreaterThan(4);
+      expect(r.supportIndices.length).toBeGreaterThanOrEqual(2);
+      const mid = sampleRail(r, r.length * 0.5);
+      expect(Math.hypot(mid.tx, mid.ty, mid.tz)).toBeCloseTo(1, 3);
+      expect(mid.y).toBeGreaterThan(0.5);
+    }
+  });
+
+  it("latches onto a rail from the air and grinds along it", () => {
+    const rail = buildRail("test-straight", [
+      { x: 0, y: 0.75, z: 2 },
+      { x: 0, y: 0.75, z: 14 },
+    ]);
+    const c = new CharacterController(flatWorld, undefined, undefined, [rail]);
+    // Drop onto the rail from just above while moving forward.
+    c.teleport(0, 0.95, 3, 0);
+    c.grounded = false;
+    c.vz = 5;
+    c.vy = -1;
+
+    let latched = false;
+    for (let i = 0; i < 60; i++) {
+      c.step({ ...emptyInput(), moveY: 1, sprint: 1 }, 0, DT);
+      if (c.events.grindStarted) latched = true;
+    }
+    expect(latched).toBe(true);
+    expect(c.grinding).toBe(true);
+    expect(c.grindSpeed).toBeGreaterThanOrEqual(grind.minSpeed);
+    expect(c.z).toBeGreaterThan(5);
+    expect(c.combo).toBeGreaterThanOrEqual(1);
+  });
+
+  it("performs an on-rail trick, hops above the rail, boosts speed, and lands back on", () => {
+    const rail = buildRail("test-long", [
+      { x: 0, y: 0.75, z: 0 },
+      { x: 0, y: 0.75, z: 30 },
+    ]);
+    const c = new CharacterController(flatWorld, undefined, undefined, [rail]);
+    c.teleport(0, 0.9, 2, 0);
+    c.grounded = false;
+    c.vz = 6;
+    c.vy = -1;
+    run(c, { moveY: 1 }, 0.15);
+    expect(c.grinding).toBe(true);
+    const speedBefore = c.grindSpeed;
+
+    // Trigger an on-rail flip/trick.
+    let trickStarted = false;
+    let trickLanded = false;
+    let maxHop = 0;
+    const f = { ...emptyInput(), moveY: 1, trickPressed: true };
+    for (let i = 0; i < Math.round((grind.trickDuration + 0.15) / DT); i++) {
+      c.step(f, 0, DT);
+      f.trickPressed = false;
+      if (c.events.trickStarted) trickStarted = true;
+      if (c.events.trickLanded) trickLanded = true;
+      maxHop = Math.max(maxHop, c.railHopY);
+    }
+    expect(trickStarted).toBe(true);
+    expect(trickLanded).toBe(true);
+    expect(maxHop).toBeGreaterThan(0.2);
+    expect(c.grinding).toBe(true);
+    expect(c.grindSpeed).toBeGreaterThanOrEqual(speedBefore);
+    expect(c.combo).toBeGreaterThanOrEqual(2);
+  });
+
+  it("jumps cleanly off a rail and can perform a mid-air flip", () => {
+    const rail = buildRail("test-jump", [
+      { x: 0, y: 0.75, z: 0 },
+      { x: 0, y: 0.75, z: 24 },
+    ]);
+    const c = new CharacterController(flatWorld, undefined, undefined, [rail]);
+    c.teleport(0, 0.9, 2, 0);
+    c.grounded = false;
+    c.vz = 6;
+    c.vy = -1;
+    run(c, { moveY: 1 }, 0.15);
+    expect(c.grinding).toBe(true);
+
+    // Jump off the rail.
+    c.step({ ...emptyInput(), moveY: 1, jumpPressed: true, jumpHeld: true }, 0, DT);
+    expect(c.grinding).toBe(false);
+    expect(c.events.jumped).toBe(true);
+    expect(c.vy).toBeGreaterThan(5);
+
+    // Trigger a mid-air backflip.
+    run(c, { moveY: -1, jumpHeld: true }, 0.08);
+    c.step({ ...emptyInput(), moveY: -1, trickPressed: true }, 0, DT);
+    expect(c.trickKind).toBe("backflip");
+    expect(c.events.trickStarted).toBe("backflip");
+  });
+
+  it("launches cleanly off the end of a rail", () => {
+    const rail = buildRail("test-short", [
+      { x: 0, y: 0.75, z: 0 },
+      { x: 0, y: 0.75, z: 4 },
+    ]);
+    const c = new CharacterController(flatWorld, undefined, undefined, [rail]);
+    c.teleport(0, 0.9, 1, 0);
+    c.grounded = false;
+    c.vz = 6;
+    c.vy = -1;
+    run(c, { moveY: 1 }, 0.12);
+    expect(c.grinding).toBe(true);
+    run(c, { moveY: 1, sprint: 1 }, 0.7);
+    expect(c.grinding).toBe(false);
+    expect(c.z).toBeGreaterThan(4);
+  });
+});

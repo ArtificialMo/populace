@@ -13,9 +13,12 @@ import { TouchSource } from "../input/touch.ts";
 import { ScriptedSource, type ScriptStep } from "../input/scripted.ts";
 import { SHOWCASE_STEPS } from "../debug/showcase.ts";
 import { CharacterController } from "./characterController.ts";
+import { getDefaultRails, type Rail } from "./rails.ts";
 import { flatWorld } from "./world.ts";
 import { FollowCamera } from "../camera/followCamera.ts";
 import { createEnvironment, type Environment } from "../render/environment.ts";
+import { createRailsVisual, type RailsVisual } from "../render/railsMesh.ts";
+import { createSparkFx, type SparkFx } from "../render/sparkFx.ts";
 import { AdaptiveResolution } from "../render/adaptiveResolution.ts";
 import { reflections as reflectionConfig } from "../config/graphics.ts";
 import { createRobot, type RobotRig } from "../robot/robotModel.ts";
@@ -63,6 +66,9 @@ export class Game {
   readonly input: InputManager;
   readonly camera: FollowCamera;
   readonly env: Environment;
+  readonly rails: readonly Rail[];
+  readonly railsVisual: RailsVisual;
+  readonly sparkFx: SparkFx;
   readonly robot: RobotRig;
   readonly animator: RobotAnimator;
   readonly resolution: AdaptiveResolution;
@@ -94,6 +100,9 @@ export class Game {
   private cpuMs = 0;
   private landedAccum = 0;
   private jumpedAccum = false;
+  private grindStartedAccum = false;
+  private trickStartedAccum = false;
+  private trickLandedAccum = false;
   private scripted: ScriptedSource | null = null;
   private drawCallsTotal = 0;
   private drawCallsFrame = 0;
@@ -128,6 +137,9 @@ export class Game {
     scene.autoClearDepthAndStencil = true;
 
     this.env = createEnvironment(scene, opts.quality);
+    this.rails = getDefaultRails();
+    this.railsVisual = createRailsVisual(scene, this.rails);
+    this.sparkFx = createSparkFx(scene);
     this.robot = createRobot(scene);
     const nonCasters = new Set<AbstractMesh>(this.robot.eyes);
     for (const m of this.robot.meshes) {
@@ -135,7 +147,7 @@ export class Game {
     }
     this.animator = new RobotAnimator(this.robot);
 
-    this.controller = new CharacterController(flatWorld);
+    this.controller = new CharacterController(flatWorld, undefined, undefined, this.rails);
     this.controller.yaw = Math.PI * 0.82; // face the camera slightly at the start — say hello
     this.prev.yaw = this.controller.yaw;
     this.camera = new FollowCamera(scene, 0);
@@ -287,6 +299,9 @@ export class Game {
     const ticks = this.clock.advance(dt);
     this.landedAccum = 0;
     this.jumpedAccum = false;
+    this.grindStartedAccum = false;
+    this.trickStartedAccum = false;
+    this.trickLandedAccum = false;
     for (let i = 0; i < ticks; i++) {
       this.prev.x = c.x;
       this.prev.y = c.y;
@@ -295,8 +310,12 @@ export class Game {
       c.step(input, this.camera.yaw, this.clock.step);
       this.input.consumeJump();
       input.jumpPressed = false;
+      input.trickPressed = false;
       if (c.events.jumped) this.jumpedAccum = true;
       if (c.events.landed > 0) this.landedAccum = Math.max(this.landedAccum, c.events.landed);
+      if (c.events.grindStarted) this.grindStartedAccum = true;
+      if (c.events.trickStarted) this.trickStartedAccum = true;
+      if (c.events.trickLanded) this.trickLandedAccum = true;
     }
 
     // Interpolate render transform between the last two fixed ticks.
@@ -321,6 +340,13 @@ export class Game {
       jumped: this.jumpedAccum,
       landed: this.landedAccum,
       squat: c.squatProgress,
+      grinding: c.grinding,
+      grindSpeed: c.grindSpeed,
+      grindLean: c.grindLean,
+      trickKind: c.trickKind,
+      trickProgress: c.trickProgress,
+      grindStarted: this.grindStartedAccum,
+      trickLanded: this.trickLandedAccum,
       cameraYawRelative: Math.atan2(Math.sin(this.camera.yaw + Math.PI - root.rotation.y), Math.cos(this.camera.yaw + Math.PI - root.rotation.y)),
     });
 
@@ -331,6 +357,24 @@ export class Game {
     this.camera.update(input, ft, dt);
     this.checkDizzy(dt);
     this.env.follow(rx, ry, rz, 0, dt);
+    // Massive flashy grinding sparks: continuous rooster tail on the rail + big bursts on latch/trick land!
+    if (this.grindStartedAccum) {
+      this.sparkFx.burst(rx, ry, rz, 54);
+      this.sound.grindLatch();
+    }
+    if (this.trickStartedAccum) {
+      this.sound.trick();
+    }
+    if (this.trickLandedAccum) {
+      this.sparkFx.burst(rx, ry, rz, 64);
+      this.sound.grindLatch();
+    }
+    const grindingOnRail = c.grinding && c.railHopY < 0.08;
+    if (grindingOnRail) {
+      this.sparkFx.emitGrind(rx, ry, rz, c.vx, c.vy, c.vz, dt);
+    }
+    this.sparkFx.update(dt);
+    this.sound.setGrind(grindingOnRail, c.grindSpeed);
     if (this.groundFx) {
       if (this.landedAccum > 0.5) this.groundFx.land(this.landedAccum);
       this.groundFx.update(dt);
@@ -386,6 +430,8 @@ export class Game {
 
   dispose(): void {
     window.removeEventListener("resize", this.onResize);
+    this.railsVisual.dispose();
+    this.sparkFx.dispose();
     this.sound.dispose();
     this.input.dispose();
     this.engine.dispose();

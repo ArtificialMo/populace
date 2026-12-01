@@ -107,6 +107,7 @@ export function mountHud(): Hud {
       ["WASD", "move"],
       ["Shift", "run"],
       ["Space", "jump"],
+      ["E", "flip / trick"],
       ["Mouse", "look"],
       ["Esc", "pause"],
       ["M", "sound"],
@@ -117,6 +118,14 @@ export function mountHud(): Hud {
     }),
   );
   root.append(hint);
+
+  // Trick & grind callout chip (pops in when grinding or landing flips).
+  const trickBanner = h("div", "trick-hud");
+  trickBanner.setAttribute("aria-live", "polite");
+  const trickName = h("span", "trick-hud__name", "");
+  const trickCombo = h("span", "trick-hud__combo", "");
+  trickBanner.append(trickName, trickCombo);
+  root.append(trickBanner);
 
   // Pause screen.
   const pauseScreen = h("div", "pause");
@@ -211,6 +220,29 @@ export function mountHud(): Hud {
         }
       };
       game.onFrame.push(trackHint);
+      let trickHold = 0;
+      let prevCombo = 0;
+      let prevLabel = "";
+      game.onFrame.push((dt: number) => {
+        const c = game.controller;
+        if (c.grinding || c.trickKind) {
+          trickHold = 1.1;
+          const label = c.lastTrickLabel || "RAIL GRIND";
+          if (label !== prevLabel || c.combo !== prevCombo) {
+            prevLabel = label;
+            prevCombo = c.combo;
+            trickName.textContent = label;
+            trickCombo.textContent = c.combo > 1 ? `×${c.combo}` : "";
+            trickBanner.classList.remove("is-pop");
+            void trickBanner.offsetWidth;
+            trickBanner.classList.add("is-pop");
+          }
+          trickBanner.classList.add("is-visible");
+        } else if (trickHold > 0) {
+          trickHold -= dt;
+          if (trickHold <= 0) trickBanner.classList.remove("is-visible");
+        }
+      });
       startPerfOverlay(game, perf);
       gameRef = game;
       syncMute();

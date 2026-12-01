@@ -26,4 +26,11 @@ describe("tuning sanity", () => {
   it("simulation", () => {
     expect(T.simulation.tickRate).toBeGreaterThanOrEqual(60);
   });
+  it("grind", () => {
+    expect(T.grind.minSpeed).toBeGreaterThan(1);
+    expect(T.grind.maxSpeed).toBeGreaterThan(T.grind.minSpeed);
+    expect(T.grind.latchRadius).toBeGreaterThan(0.1);
+    expect(T.grind.trickDuration).toBeGreaterThan(0.15);
+    expect(T.grind.jumpHeight).toBeGreaterThan(0.3);
+  });
 });

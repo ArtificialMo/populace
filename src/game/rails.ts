@@ -1,0 +1,332 @@
+/**
+ * Grind rails — pure TypeScript geometry & spatial queries (no engine imports).
+ *
+ * Each rail is a smooth 3D Catmull-Rom curve sampled into evenly-spaced arc-length
+ * segments with precomputed unit tangents and an AABB for fast rejection.
+ * Both `CharacterController` (physics/latching) and `src/render/railsMesh.ts`
+ * (merged procedural tube + stanchion geometry) read from this single source of truth.
+ */
+import { clamp } from "../core/math.ts";
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface RailSample {
+  x: number;
+  y: number;
+  z: number;
+  /** Cumulative arc length from rail start (m). */
+  s: number;
+  /** Unit tangent along increasing s. */
+  tx: number;
+  ty: number;
+  tz: number;
+}
+
+export interface Rail {
+  readonly id: string;
+  readonly radius: number;
+  readonly length: number;
+  readonly samples: readonly RailSample[];
+  /** Indices into `samples` where support posts connect down to y = 0. */
+  readonly supportIndices: readonly number[];
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+export interface RailLatch {
+  rail: Rail;
+  s: number;
+  point: RailSample;
+  distSq: number;
+}
+
+export const RAIL_RADIUS = 0.048;
+
+function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+}
+
+/** Build a sampled Rail from 3D control points. */
+export function buildRail(id: string, controlPoints: readonly Vec3[], radius = RAIL_RADIUS, stepsPerSpan = 10): Rail {
+  const n = controlPoints.length;
+  const raw: Vec3[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = controlPoints[Math.max(0, i - 1)]!;
+    const p1 = controlPoints[i]!;
+    const p2 = controlPoints[i + 1]!;
+    const p3 = controlPoints[Math.min(n - 1, i + 2)]!;
+    const steps = i === n - 2 ? stepsPerSpan : stepsPerSpan;
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      raw.push({
+        x: catmullRom(p0.x, p1.x, p2.x, p3.x, t),
+        y: catmullRom(p0.y, p1.y, p2.y, p3.y, t),
+        z: catmullRom(p0.z, p1.z, p2.z, p3.z, t),
+      });
+    }
+  }
+  raw.push({ ...controlPoints[n - 1]! });
+
+  const samples: RailSample[] = [];
+  let s = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+
+  for (let i = 0; i < raw.length; i++) {
+    const p = raw[i]!;
+    if (i > 0) {
+      const prev = raw[i - 1]!;
+      s += Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z);
+    }
+    const prev = raw[Math.max(0, i - 1)]!;
+    const next = raw[Math.min(raw.length - 1, i + 1)]!;
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const dz = next.z - prev.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    samples.push({ x: p.x, y: p.y, z: p.z, s, tx: dx / len, ty: dy / len, tz: dz / len });
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+
+  // Place support posts near the ends and roughly every 4.5 m along the rail.
+  const supportIndices: number[] = [];
+  const totalLen = s;
+  const postCount = Math.max(2, Math.round(totalLen / 4.5) + 1);
+  for (let p = 0; p < postCount; p++) {
+    const targetS = postCount === 1 ? totalLen * 0.5 : (p / (postCount - 1)) * (totalLen - 0.5) + 0.25;
+    let best = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < samples.length; i++) {
+      const diff = Math.abs(samples[i]!.s - targetS);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = i;
+      }
+    }
+    if (supportIndices[supportIndices.length - 1] !== best) supportIndices.push(best);
+  }
+
+  return { id, radius, length: totalLen, samples, supportIndices, minX, maxX, minY, maxY, minZ, maxZ };
+}
+
+/** Sample position and unit tangent at arc-length `s` along a rail. */
+export function sampleRail(rail: Rail, s: number, out?: RailSample): RailSample {
+  const clamped = clamp(s, 0, rail.length);
+  const samples = rail.samples;
+  // Binary search for segment containing `clamped`.
+  let lo = 0;
+  let hi = samples.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (samples[mid]!.s <= clamped) lo = mid;
+    else hi = mid;
+  }
+  const a = samples[lo]!;
+  const b = samples[hi]!;
+  const span = b.s - a.s;
+  const u = span > 1e-6 ? (clamped - a.s) / span : 0;
+  const tx = a.tx + (b.tx - a.tx) * u;
+  const ty = a.ty + (b.ty - a.ty) * u;
+  const tz = a.tz + (b.tz - a.tz) * u;
+  const tLen = Math.hypot(tx, ty, tz) || 1;
+  const res = out ?? { x: 0, y: 0, z: 0, s: 0, tx: 0, ty: 0, tz: 1 };
+  res.x = a.x + (b.x - a.x) * u;
+  res.y = a.y + (b.y - a.y) * u;
+  res.z = a.z + (b.z - a.z) * u;
+  res.s = clamped;
+  res.tx = tx / tLen;
+  res.ty = ty / tLen;
+  res.tz = tz / tLen;
+  return res;
+}
+
+/**
+ * Find the closest rail point within latching distance of the robot's feet `(x, y, z)`.
+ * Only latches when feet are close to the rail horizontally and within the vertical capture
+ * band (including swept downward crossings so fast falls never tunnel through a rail).
+ */
+export function findGrindLatch(
+  rails: readonly Rail[],
+  x: number,
+  y: number,
+  z: number,
+  prevY: number,
+  latchRadius: number,
+  heightAbove: number,
+  heightBelow: number,
+  excludeId: string | null,
+): RailLatch | null {
+  const r2 = latchRadius * latchRadius;
+  let best: RailLatch | null = null;
+  const sweepTop = Math.max(prevY, y) + heightAbove;
+  const sweepBot = Math.min(prevY, y) - heightBelow;
+
+  for (let ri = 0; ri < rails.length; ri++) {
+    const rail = rails[ri]!;
+    if (rail.id === excludeId) continue;
+    if (
+      x < rail.minX - latchRadius ||
+      x > rail.maxX + latchRadius ||
+      z < rail.minZ - latchRadius ||
+      z > rail.maxZ + latchRadius ||
+      sweepTop < rail.minY ||
+      sweepBot > rail.maxY + rail.radius
+    ) {
+      continue;
+    }
+
+    const samples = rail.samples;
+    for (let i = 0; i < samples.length - 1; i++) {
+      const a = samples[i]!;
+      const b = samples[i + 1]!;
+      const abx = b.x - a.x;
+      const abz = b.z - a.z;
+      const abLenSq = abx * abx + abz * abz;
+      const t = abLenSq > 1e-8 ? clamp(((x - a.x) * abx + (z - a.z) * abz) / abLenSq, 0, 1) : 0;
+      const px = a.x + abx * t;
+      const py = a.y + (b.y - a.y) * t + rail.radius;
+      const pz = a.z + abz * t;
+
+      const dx = x - px;
+      const dz = z - pz;
+      const horizSq = dx * dx + dz * dz;
+      if (horizSq > r2) continue;
+
+      const dy = y - py;
+      const crossedDown = prevY >= py - 0.08 && y <= py + heightAbove;
+      if (!crossedDown && (dy > heightAbove || dy < -heightBelow)) continue;
+
+      const score = horizSq + dy * dy * 0.5;
+      if (!best || score < best.distSq) {
+        const s = a.s + (b.s - a.s) * t;
+        best = { rail, s, point: sampleRail(rail, s), distSq: score };
+      }
+    }
+  }
+  return best;
+}
+
+let cachedRails: readonly Rail[] | null = null;
+
+/**
+ * The Populace Rail Park — 12 varied rails arranged around the arena.
+ * Spawn `(0, 0, 0)` and the straight `+Z` walkway stay open; the starter rail sits
+ * immediately visible ahead-right so players can jump right in and chain lines.
+ */
+export function getDefaultRails(): readonly Rail[] {
+  if (cachedRails) return cachedRails;
+  cachedRails = [
+    // 1. Starter straight flatbar right ahead-right (easy first grind & showcase entry)
+    buildRail("starter-straight", [
+      { x: 2.5, y: 0.72, z: 3.5 },
+      { x: 2.5, y: 0.72, z: 10.0 },
+      { x: 2.5, y: 0.78, z: 16.5 },
+    ], RAIL_RADIUS, 6),
+
+    // 2. Sweeping S-curve ahead-left, rising smoothly and dipping down
+    buildRail("welcome-s-curve", [
+      { x: -2.8, y: 0.72, z: 4.0 },
+      { x: -4.2, y: 1.05, z: 9.5 },
+      { x: -2.6, y: 1.32, z: 14.5 },
+      { x: -5.8, y: 0.85, z: 20.0 },
+    ], RAIL_RADIUS, 8),
+
+    // 3. Wave roller rail straight beyond the starter rail (great transfer chain!)
+    buildRail("wave-roller", [
+      { x: 2.5, y: 0.82, z: 19.5 },
+      { x: 2.5, y: 1.48, z: 24.5 },
+      { x: 2.5, y: 0.88, z: 29.5 },
+      { x: 2.5, y: 1.55, z: 34.5 },
+      { x: 2.5, y: 0.85, z: 39.5 },
+    ], RAIL_RADIUS, 8),
+
+    // 4. Skyline Rainbow Arc curving east from the starter rail
+    buildRail("skyline-arc", [
+      { x: 5.5, y: 0.72, z: 14.0 },
+      { x: 10.0, y: 1.55, z: 13.5 },
+      { x: 14.0, y: 1.9, z: 9.5 },
+      { x: 15.5, y: 1.35, z: 4.0 },
+      { x: 13.5, y: 0.75, z: -1.5 },
+    ], RAIL_RADIUS, 8),
+
+    // 5. Twin Transfer Lower (west side)
+    buildRail("twin-low", [
+      { x: -9.5, y: 0.72, z: 1.5 },
+      { x: -9.5, y: 0.92, z: 8.5 },
+      { x: -9.5, y: 0.75, z: 15.5 },
+    ], RAIL_RADIUS, 6),
+
+    // 6. Twin Transfer Upper (parallel 2.2 m away for rail-to-rail flip transfers)
+    buildRail("twin-high", [
+      { x: -11.8, y: 1.1, z: 3.5 },
+      { x: -11.8, y: 1.55, z: 10.5 },
+      { x: -11.8, y: 1.1, z: 17.5 },
+    ], RAIL_RADIUS, 6),
+
+    // 7. Crescent Sweep (southeast quadrant)
+    buildRail("crescent-se", [
+      { x: 7.5, y: 0.72, z: -2.0 },
+      { x: 11.5, y: 1.15, z: -7.5 },
+      { x: 8.5, y: 1.45, z: -13.5 },
+      { x: 2.0, y: 0.85, z: -15.5 },
+    ], RAIL_RADIUS, 8),
+
+    // 8. South-West Trick Flatbar
+    buildRail("flatbar-sw", [
+      { x: -3.5, y: 0.68, z: -5.5 },
+      { x: -7.5, y: 0.74, z: -9.5 },
+      { x: -11.5, y: 0.68, z: -13.5 },
+    ], RAIL_RADIUS, 6),
+
+    // 9. Back Spine Arch (south)
+    buildRail("south-spine", [
+      { x: -6.0, y: 0.75, z: -16.0 },
+      { x: -1.0, y: 1.5, z: -19.0 },
+      { x: 5.5, y: 1.25, z: -20.5 },
+      { x: 11.5, y: 0.78, z: -17.5 },
+    ], RAIL_RADIUS, 8),
+
+    // 10. Outer North-West Ribbon
+    buildRail("outer-nw", [
+      { x: -16.5, y: 0.75, z: 14.0 },
+      { x: -14.0, y: 1.4, z: 22.0 },
+      { x: -7.5, y: 1.75, z: 27.5 },
+      { x: -0.5, y: 0.9, z: 28.5 },
+    ], RAIL_RADIUS, 8),
+
+    // 11. Outer North-East Ribbon
+    buildRail("outer-ne", [
+      { x: 8.0, y: 0.8, z: 23.0 },
+      { x: 15.0, y: 1.45, z: 22.5 },
+      { x: 21.0, y: 1.7, z: 17.0 },
+      { x: 22.5, y: 0.85, z: 9.5 },
+    ], RAIL_RADIUS, 8),
+
+    // 12. Inner East Quick Kicker Rail (connects back toward spawn)
+    buildRail("inner-east", [
+      { x: 7.2, y: 0.72, z: 2.5 },
+      { x: 8.2, y: 1.15, z: 7.5 },
+      { x: 7.2, y: 0.82, z: 12.0 },
+    ], RAIL_RADIUS, 6),
+  ];
+  return cachedRails;
+}
