@@ -205,3 +205,43 @@ test("double jump off a rail triggers a random quick trick and updates the combo
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });
+
+test("robot smoothly transforms into a skateboard to grind and back into a robot on landing", async ({ page }) => {
+  const w = await openGame(page, "quality=high&scale=0.5");
+  const result = await page.evaluate(async () => {
+    const game = (window as unknown as { __game: Game }).__game;
+    game.paused = true;
+    const initialBoardVisible = game.skateboard.mesh.isVisible;
+    // Drop onto starter launch rail -> morphs into skateboard!
+    game.controller.teleport(2.5, 0.95, 5.0, 0);
+    game.controller.grounded = false;
+    game.controller.vz = 7;
+    game.controller.vy = -1;
+    game.runScript([{ t: 0.6, moveY: 1, sprint: 1 }]);
+    game.simulate(0.45);
+    const grindingBoardVisible = game.skateboard.mesh.isVisible;
+    const grindingMorph = game.animator.boardMorph;
+    // Jump off sideways onto the floor -> smoothly morphs back into robot!
+    game.runScript([
+      { t: 0.35, moveX: 1, jump: true },
+      { t: 1.5 },
+    ]);
+    game.simulate(1.5);
+    return {
+      initialBoardVisible,
+      grindingBoardVisible,
+      grindingMorph,
+      landedGrounded: game.controller.grounded,
+      landedBoardVisible: game.skateboard.mesh.isVisible,
+      landedMorph: game.animator.boardMorph,
+    };
+  });
+  expect(result.initialBoardVisible).toBe(false);
+  expect(result.grindingBoardVisible).toBe(true);
+  expect(result.grindingMorph).toBeGreaterThan(0.8);
+  expect(result.landedGrounded).toBe(true);
+  expect(result.landedBoardVisible).toBe(false);
+  expect(result.landedMorph).toBeLessThan(0.1);
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});

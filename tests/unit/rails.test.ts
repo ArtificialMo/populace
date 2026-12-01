@@ -199,4 +199,44 @@ describe("Grind rails & tricks", () => {
     expect(c.bestCombo).toBe(banked);
     expect(c.combo).toBe(0);
   });
+
+  it("spins 360 on standard double jump, preserves forward rail launch momentum, and toggles boardMode smoothly", () => {
+    // 1. Standard double jump triggers the quick 360° flourish spin.
+    const floor = new CharacterController(flatWorld);
+    run(floor, { jumpPressed: true, jumpHeld: true }, 0.25);
+    floor.step({ ...emptyInput(), jumpPressed: true, jumpHeld: true }, 0, DT);
+    expect(floor.events.doubleJumped).toBe(true);
+    expect(floor.doubleJumpSpin).toBeGreaterThan(0);
+
+    // 2. Approaching/grinding a rail activates boardMode, jumping off preserves forward momentum,
+    //    and landing back on the floor returns to robot mode (boardMode === false).
+    const rail = buildRail("test-board-rail", [
+      { x: 0, y: 0.75, z: 0 },
+      { x: 0, y: 0.75, z: 24 },
+    ]);
+    const c = new CharacterController(flatWorld, undefined, undefined, [rail]);
+    c.teleport(0, 1.2, 2, 0);
+    c.grounded = false;
+    c.vz = 6;
+    c.vy = -1;
+    c.step({ ...emptyInput(), moveY: 1 }, 0, DT);
+    expect(c.boardMode).toBe(true); // anticipates grind before contact
+
+    run(c, { moveY: 1, sprint: 1 }, 0.25);
+    expect(c.grinding).toBe(true);
+    expect(c.boardMode).toBe(true);
+    const preJumpSpeed = c.grindSpeed;
+
+    // Jump off rail sideways and verify forward momentum is captured & carried.
+    c.step({ ...emptyInput(), moveX: 1, jumpPressed: true, jumpHeld: false }, 0, DT);
+    expect(c.grinding).toBe(false);
+    expect(c.vz).toBeGreaterThanOrEqual(preJumpSpeed);
+    expect(c.boardMode).toBe(true);
+
+    // Land back on the floor -> boardMode turns off (back to robot).
+    run(c, { moveX: 1 }, 0.3);
+    run(c, {}, 1.2);
+    expect(c.grounded).toBe(true);
+    expect(c.boardMode).toBe(false);
+  });
 });

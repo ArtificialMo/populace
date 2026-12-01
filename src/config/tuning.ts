@@ -49,16 +49,24 @@ export const jumping = {
   /** Brace before take-off: a jump pressed on the ground crouches this long, then launches. s (0 = instant) */
   jumpSquat: 0.09,
   /** Apex height of the mid-air double jump. m */
-  doubleJumpHeight: 1.1,
+  doubleJumpHeight: 1.55,
+  /** Duration of the quick 360° flourish spin on a standard double jump. s */
+  doubleJumpSpinDuration: 0.34,
 } as const;
 
 export const grind = {
   /** Minimum speed while grinding so the robot always keeps exciting momentum. m/s */
-  minSpeed: 5.8,
+  minSpeed: 6.2,
   /** Top grind speed when pushing forward / going downhill / after tricks. m/s */
-  maxSpeed: 12.0,
+  maxSpeed: 12.8,
+  /** Extra forward speed capture when jumping onto a rail. m/s */
+  latchMomentumBoost: 1.0,
+  /** Forward speed multiplier preserved when jumping off a rail. */
+  launchMomentumBoost: 1.08,
+  /** Seconds after launching off a rail during which air drag won't brake forward carry. s */
+  launchCarryTime: 0.45,
   /** Acceleration along the rail when holding forward / sprint. m/s² */
-  accel: 8.5,
+  accel: 8.8,
   /** Gravity acceleration along rail slopes (downhill speeds up, uphill slows down). m/s² */
   slopeGravity: 12,
   /** Horizontal capture radius when landing on a rail. m */

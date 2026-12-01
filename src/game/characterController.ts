@@ -10,7 +10,7 @@ import { movement as defaultMovement, jumping as defaultJumping, grind as defaul
 import { clamp, lerp, stepAngle, angleDelta, rng } from "../core/math.ts";
 import type { InputFrame } from "../input/types.ts";
 import type { World } from "./world.ts";
-import { findGrindLatch, sampleRail, type Rail, type RailSample } from "./rails.ts";
+import { findGrindLatch, isApproachingRail, sampleRail, type Rail, type RailSample } from "./rails.ts";
 
 type Numeric<T> = { -readonly [K in keyof T]: T[K] extends number ? number : T[K] };
 export type MovementParams = Numeric<typeof defaultMovement>;
@@ -58,6 +58,10 @@ export class CharacterController {
   airTime = 0;
   /** Remaining mid-air jumps (resets to 1 on ground contact or rail latch). */
   airJumpsLeft = 1;
+  /** 0..1 progress through the quick 360° double-jump flourish spin (0 when inactive). */
+  doubleJumpSpin = 0;
+  /** True when the robot should be transformed into skateboard mode (approaching/grinding/airborne from a rail). */
+  boardMode = false;
 
   // Rail grinding & trick state.
   grinding = false;
@@ -110,6 +114,8 @@ export class CharacterController {
   private reLatchRailId: string | null = null;
   private trickTimer = 0;
   private trickDuration = 0.54;
+  private doubleJumpSpinTimer = 0;
+  private launchCarryTimer = 0;
   private railTrick = false;
   private launchedFromRail = false;
   private longGrindTier = 0;
@@ -175,6 +181,10 @@ export class CharacterController {
     this.vx = this.vy = this.vz = 0;
     this.yaw = yaw;
     this.airJumpsLeft = 1;
+    this.doubleJumpSpin = 0;
+    this.doubleJumpSpinTimer = 0;
+    this.launchCarryTimer = 0;
+    this.boardMode = false;
     this.grinding = false;
     this.grindRail = null;
     this.grindSpeed = 0;
@@ -269,6 +279,16 @@ export class CharacterController {
       this.reLatchTimer = Math.max(0, this.reLatchTimer - dt);
       if (this.reLatchTimer === 0) this.reLatchRailId = null;
     }
+    if (this.launchCarryTimer > 0) {
+      this.launchCarryTimer = Math.max(0, this.launchCarryTimer - dt);
+    }
+    if (this.doubleJumpSpinTimer > 0) {
+      this.doubleJumpSpinTimer = Math.max(0, this.doubleJumpSpinTimer - dt);
+      this.doubleJumpSpin =
+        this.doubleJumpSpinTimer > 0 ? clamp(1 - this.doubleJumpSpinTimer / j.doubleJumpSpinDuration, 0, 1) : 0;
+    } else {
+      this.doubleJumpSpin = 0;
+    }
 
     // Advance active trick timer.
     if (this.trickKind) {
@@ -315,25 +335,31 @@ export class CharacterController {
       // Preserves `launchedFromRail = true` and `airJumpsLeft = 1` so pressing jump again
       // mid-air performs a double jump + random quick trick!
       if (input.jumpPressed) {
+        const sampleNow = sampleRail(rail, this.grindS, this.sampleBuf);
         const rx = Math.cos(cameraYaw);
         const rz = -Math.sin(cameraYaw);
         const fx = Math.sin(cameraYaw);
         const fz = Math.cos(cameraYaw);
         const steerX = rx * input.moveX + fx * input.moveY;
         const steerZ = rz * input.moveX + fz * input.moveY;
+        // Preserve & slightly boost forward rail momentum so jumps carry smoothly to the next rail.
+        const carrySpeed = Math.max(this.grindSpeed * gr.launchMomentumBoost, gr.minSpeed);
+        const horizLen = Math.hypot(sampleNow.tx, sampleNow.tz) || 1;
+        this.vx = (sampleNow.tx / horizLen) * this.grindDir * carrySpeed + steerX * 2.4;
+        this.vz = (sampleNow.tz / horizLen) * this.grindDir * carrySpeed + steerZ * 2.4;
         this.grinding = false;
         this.grindRail = null;
         this.reLatchRailId = rail.id;
         this.reLatchTimer = gr.reLatchCooldown;
+        this.launchCarryTimer = gr.launchCarryTime;
         this.vy = this.railJumpVelocity;
-        this.vx += steerX * 2.2;
-        this.vz += steerZ * 2.2;
         this.grounded = false;
         this.jumping = true;
         this.coyote = 0;
         this.jumpBuffer = 0;
         this.airJumpsLeft = 1;
         this.launchedFromRail = true;
+        this.boardMode = true;
         this.railHopY = 0;
         this.railTrick = false;
         this.events.jumped = true;
@@ -377,6 +403,8 @@ export class CharacterController {
         this.coyote = j.coyoteTime;
         this.airJumpsLeft = 1;
         this.launchedFromRail = true;
+        this.launchCarryTimer = gr.launchCarryTime;
+        this.boardMode = true;
         this.railHopY = 0;
         this.railTrick = false;
         return;
@@ -396,6 +424,7 @@ export class CharacterController {
       this.yawRate = angleDelta(prevYaw, this.yaw) / dt;
       this.forwardAccel = 0;
       this.grounded = false;
+      this.boardMode = true;
       this.airTime = 0;
       return;
     }
@@ -429,7 +458,13 @@ export class CharacterController {
     if (targetSpeed < 1e-3) rate = m.groundDeceleration;
     else if (this.vx * tx + this.vz * tz < 0) rate = m.turnaroundDeceleration;
     else rate = m.groundAcceleration;
-    if (!this.grounded) rate *= m.airControl;
+    if (!this.grounded) {
+      rate *= m.airControl;
+      // After launching off a rail, preserve forward momentum unless the player actively brakes backward.
+      if (this.launchCarryTimer > 0 && this.vx * tx + this.vz * tz >= 0 && this.speed > targetSpeed) {
+        rate *= 0.12;
+      }
+    }
     const prevFwd = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
     if (dvLen > 1e-6) {
       const s = Math.min(1, (rate * dt) / dvLen);
@@ -473,6 +508,10 @@ export class CharacterController {
       didDoubleJump = true;
       if (this.launchedFromRail && !this.trickKind) {
         this.startTrick(input, false, true);
+      } else {
+        // Quick little 360° flourish on every standard double jump!
+        this.doubleJumpSpinTimer = j.doubleJumpSpinDuration;
+        this.doubleJumpSpin = 1e-3;
       }
     }
 
@@ -517,7 +556,7 @@ export class CharacterController {
     this.y += this.vy * dt;
 
     // --- Rail latch check (while airborne and not rising too steeply) ---
-    if (!this.grounded && this.rails.length > 0 && this.vy <= 2.6) {
+    if (!this.grounded && this.rails.length > 0 && this.vy <= 3.1) {
       const latch = findGrindLatch(
         this.rails,
         this.x,
@@ -534,10 +573,13 @@ export class CharacterController {
         const proj = this.vx * pt.tx + this.vz * pt.tz;
         const faceProj = Math.sin(this.yaw) * pt.tx + Math.cos(this.yaw) * pt.tz;
         this.grindDir = (Math.abs(proj) > 0.25 ? proj : faceProj) >= 0 ? 1 : -1;
-        this.grindSpeed = clamp(Math.max(Math.abs(proj), this.speed, gr.minSpeed), gr.minSpeed, gr.maxSpeed);
+        this.grindSpeed = clamp(Math.max(Math.abs(proj), this.speed) + gr.latchMomentumBoost, gr.minSpeed, gr.maxSpeed);
         this.grindRail = latch.rail;
         this.grindS = latch.s;
         this.grinding = true;
+        this.boardMode = true;
+        this.doubleJumpSpinTimer = 0;
+        this.doubleJumpSpin = 0;
         this.grindDuration = 0;
         this.longGrindTier = 0;
         this.launchedFromRail = false;
@@ -587,6 +629,10 @@ export class CharacterController {
         this.airTime = 0;
         this.airJumpsLeft = 1;
         this.launchedFromRail = false;
+        this.launchCarryTimer = 0;
+        this.doubleJumpSpinTimer = 0;
+        this.doubleJumpSpin = 0;
+        this.boardMode = false;
       } else if (this.grounded && this.y - hit.height < 0.05 && this.vy <= 0) {
         this.y = hit.height; // stick to gentle slopes/steps
       } else {
@@ -594,6 +640,18 @@ export class CharacterController {
       }
     } else {
       this.grounded = false;
+    }
+
+    // Smoothly anticipate skateboard mode when airborne near a rail, and shift back to robot right before touching down.
+    if (!this.grounded && !this.grinding) {
+      const approaching =
+        this.rails.length > 0 &&
+        this.vy <= 3.6 &&
+        isApproachingRail(this.rails, this.x, this.y, this.z, 1.3, 1.05, 0.75, this.reLatchRailId);
+      const descendingToFloor = this.y < 0.55 && this.vy < -1.0 && !approaching;
+      this.boardMode = approaching || (this.launchedFromRail && !descendingToFloor);
+    } else if (this.grounded) {
+      this.boardMode = false;
     }
 
     this.tickComboMeter(dt);

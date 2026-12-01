@@ -22,6 +22,7 @@ export interface Sound {
   chirp(kind: "wave" | "dizzy" | "doze" | "wake"): void;
   grindLatch(): void;
   trick(): void;
+  morph(toBoard: boolean): void;
   setGrind(active: boolean, speed: number): void;
   setPaused(paused: boolean): void;
   dispose(): void;
@@ -251,6 +252,19 @@ export function createSound(): Sound {
       // Energetic upward whoosh + playful double chirp.
       sweep(t, 1200 * p, 3400 * p, 5, S.chirps * 0.55 * vv(), 0.18 * vl(), 0.015);
       sweep(t + 0.07, 1800 * p, 3800 * p, 7, S.chirps * 0.4 * vv(), 0.14 * vl(), 0.012);
+    },
+    morph(toBoard) {
+      if (!ready()) return;
+      const t = now();
+      const p = vp();
+      // Smooth mechanical fold chirp: rising zip into skateboard, soft unfolding click back to robot.
+      if (toBoard) {
+        sweep(t, 950 * p, 2700 * p, 6, S.chirps * 0.42 * vv(), 0.14 * vl(), 0.01);
+        noiseHit(t + 0.05, "bandpass", 2800 * p, 4, S.servo * 0.9 * vv(), 0.03);
+      } else {
+        sweep(t, 2400 * p, 950 * p, 5, S.chirps * 0.36 * vv(), 0.14 * vl(), 0.01);
+        noiseHit(t + 0.06, "bandpass", 1600 * p, 3, S.servo * 0.8 * vv(), 0.03);
+      }
     },
     setGrind(active, speed) {
       if (!ctx || !grindGain || !grindFilter) return;

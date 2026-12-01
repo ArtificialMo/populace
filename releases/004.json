@@ -1,0 +1,40 @@
+{
+  "version": 4,
+  "title": "Board Mode",
+  "summary": "Higher double jumps with a 360 flourish, snappier rail momentum, and smooth robot-to-skateboard grinding.",
+  "status": "draft",
+  "publishedAt": null,
+  "tweet": {
+    "id": null,
+    "url": null
+  },
+  "votingWindow": null,
+  "changes": [
+    "Higher mid-air double jump with a quick 360 spin flourish",
+    "Better forward momentum capture when jumping onto rails and launching off them into transfers",
+    "Smooth robot-to-skateboard transformation when approaching and grinding rails, unfolding back into a robot on landing",
+    "Matching robot-styled skateboard with twin cyan eye accents, coral racing stripe, metallic trucks, and coral wheels"
+  ],
+  "fixes": [],
+  "winners": [
+    {
+      "postId": "2127766362739077331",
+      "author": "CarboyStudios",
+      "summary": "Higher double jump with a 360 flourish, better rail momentum capture, and smooth robot-to-skateboard grind morph",
+      "likes": 0,
+      "kind": "balance"
+    }
+  ],
+  "credits": [
+    {
+      "handle": "CarboyStudios",
+      "reason": "suggested higher 360 double jump, better rail momentum, and robot-to-skateboard grind morph",
+      "postId": "2127766362739077331"
+    }
+  ],
+  "stats": {
+    "commentsConsidered": 1,
+    "totalLikes": 0
+  },
+  "commit": null
+}

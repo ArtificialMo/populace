@@ -2,6 +2,7 @@ import { animation as A, movement } from "../config/tuning.ts";
 import { Spring, TAU, clamp, clamp01, damp, lerp, noise1, smoothstep, angleDelta, rng } from "../core/math.ts";
 import type { TrickKind } from "../game/characterController.ts";
 import { type RobotRig, type LegRig } from "./robotModel.ts";
+import type { SkateboardRig } from "./skateboardMesh.ts";
 import { RIG } from "./rig.ts";
 import { solveLeg3D } from "./legIK.ts";
 import { emptyPose, blendPose, type LocoPose } from "./locoPose.ts";
@@ -59,6 +60,10 @@ export interface AnimInput {
   grindStarted?: boolean;
   /** True on the frame an on-rail trick lands back on the rail. */
   trickLanded?: boolean;
+  /** 0..1 progress through the quick 360° double-jump flourish spin. */
+  doubleJumpSpin?: number;
+  /** True when the robot should smoothly morph into skateboard mode. */
+  boardMode?: boolean;
 }
 
 type Expression = "neutral" | "squint" | "wide" | "squeeze";
@@ -68,6 +73,8 @@ export class RobotAnimator {
   private amp = 0;
   private air = new Spring(0, 3.2, 0.9);
   private grindBlend = new Spring(0, 5.5, 0.85);
+  private boardMorphSpring = new Spring(0, 5.2, 0.88);
+  private robotVisible = true;
   private lean = new Spring(0, 2.4, 0.8);
   private bank = new Spring(0, 2.2, 0.8);
   private hipDrop = new Spring(0, 3.8, 0.42);
@@ -158,8 +165,15 @@ export class RobotAnimator {
   }
 
   private readonly rig: RobotRig;
-  constructor(rig: RobotRig) {
+  private readonly skateboard: SkateboardRig | null;
+  constructor(rig: RobotRig, skateboard: SkateboardRig | null = null) {
     this.rig = rig;
+    this.skateboard = skateboard;
+  }
+
+  /** Current 0..1 smooth robot -> skateboard morph value (for effects/tests). */
+  get boardMorph(): number {
+    return clamp01(this.boardMorphSpring.value);
   }
 
   update(s: AnimInput): void {
@@ -396,6 +410,8 @@ export class RobotAnimator {
     // Smooth ease-in-out for crisp, readable flips and spins.
     const trickAngle = trick ? (trickP * trickP * (3 - 2 * trickP)) * TAU : 0;
     const trickActive = trick ? Math.sin(Math.PI * trickP) : 0;
+    const djSpin = clamp01(s.doubleJumpSpin ?? 0);
+    const djAngle = djSpin > 0 && !trick ? (djSpin * djSpin * (3 - 2 * djSpin)) * TAU : 0;
     if (trick === "frontflip") {
       r.pelvis.rotation.x += trickAngle;
     } else if (trick === "backflip") {
@@ -405,6 +421,47 @@ export class RobotAnimator {
     } else if (trick === "kickflip") {
       r.pelvis.rotation.z += trickAngle;
       r.pelvis.rotation.x += trickAngle * 0.25;
+    } else if (djAngle > 0) {
+      // Quick little 360° flourish on standard double jumps!
+      r.pelvis.rotation.y += djAngle;
+      r.pelvis.rotation.x += Math.sin(Math.PI * djSpin) * 0.22;
+    }
+
+    // ---- Smooth Robot <-> Skateboard morph ----
+    const bm = clamp01(this.boardMorphSpring.update(s.boardMode ? 1 : 0, dt));
+    // Robot folds down smoothly during the first ~75% of the morph; skateboard unfolds smoothly across the overlap.
+    const robotFold = smoothstep(0.05, 0.78, bm);
+    const robotScale = Math.max(0.001, 1 - robotFold);
+    r.pelvis.scaling.set(robotScale, robotScale * (1 - robotFold * 0.35), robotScale);
+    r.pelvis.position.y = lerp(r.pelvis.position.y, 0.12, robotFold);
+    r.pelvis.rotation.y += robotFold * Math.PI;
+    const showRobot = bm < 0.88;
+    if (showRobot !== this.robotVisible) {
+      this.robotVisible = showRobot;
+      for (const m of r.meshes) m.isVisible = showRobot;
+    }
+    if (this.skateboard) {
+      const showBoard = bm > 0.04;
+      this.skateboard.setVisible(showBoard);
+      if (showBoard) {
+        const unfold = smoothstep(0.12, 0.88, bm);
+        const bs = Math.max(0.01, unfold);
+        const bRoot = this.skateboard.root;
+        bRoot.scaling.set(bs, bs, bs);
+        bRoot.position.y = 0.085 + grindVib + (1 - unfold) * 0.14;
+        // Classic boardslide angle on rail, straightening slightly in mid-air + full 360° skateboard flips!
+        let bx = (1 - unfold) * 0.5;
+        let by = grindW * 0.58 + (1 - unfold) * Math.PI;
+        let bz = -grindW * grindLean * 0.32;
+        if (trick === "frontflip") bx += trickAngle;
+        else if (trick === "backflip") bx -= trickAngle;
+        else if (trick === "spin360") by += trickAngle;
+        else if (trick === "kickflip") {
+          bz += trickAngle;
+          bx += Math.sin(Math.PI * trickP) * 0.25;
+        }
+        bRoot.rotation.set(bx, by, bz);
+      }
     }
 
     // ---- Spine ----

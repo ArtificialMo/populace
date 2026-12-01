@@ -225,6 +225,52 @@ export function findGrindLatch(
   return best;
 }
 
+/**
+ * Returns true if the airborne robot is close enough to a rail to anticipate
+ * entering a grind (starts the smooth robot -> skateboard morph just before contact).
+ */
+export function isApproachingRail(
+  rails: readonly Rail[],
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  heightAbove: number,
+  heightBelow: number,
+  excludeId: string | null,
+): boolean {
+  const r2 = radius * radius;
+  for (let ri = 0; ri < rails.length; ri++) {
+    const rail = rails[ri]!;
+    if (rail.id === excludeId) continue;
+    if (
+      x < rail.minX - radius ||
+      x > rail.maxX + radius ||
+      z < rail.minZ - radius ||
+      z > rail.maxZ + radius ||
+      y + heightBelow < rail.minY ||
+      y - heightAbove > rail.maxY + rail.radius
+    ) {
+      continue;
+    }
+    const samples = rail.samples;
+    for (let i = 0; i < samples.length - 1; i++) {
+      const a = samples[i]!;
+      const b = samples[i + 1]!;
+      const abx = b.x - a.x;
+      const abz = b.z - a.z;
+      const abLenSq = abx * abx + abz * abz;
+      const t = abLenSq > 1e-8 ? clamp(((x - a.x) * abx + (z - a.z) * abz) / abLenSq, 0, 1) : 0;
+      const dx = x - (a.x + abx * t);
+      const dz = z - (a.z + abz * t);
+      if (dx * dx + dz * dz > r2) continue;
+      const dy = y - (a.y + (b.y - a.y) * t + rail.radius);
+      if (dy <= heightAbove && dy >= -heightBelow) return true;
+    }
+  }
+  return false;
+}
+
 let cachedRails: readonly Rail[] | null = null;
 
 /**
