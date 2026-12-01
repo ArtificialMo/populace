@@ -26,8 +26,8 @@ describe("tweet composition", () => {
     expect(tweetLength(thread[0]!)).toBeLessThanOrEqual(TWEET_LIMIT);
     expect(thread[0]).toContain("Update #012: Double Trouble");
     expect(thread[0]).toContain("@player_0");
-    expect(thread[0]).toContain("play https://populace.fun/");
-    expect(thread[0]).toContain("help build https://populace.fun/compute/");
+    expect(thread[0]).toContain("link in bio");
+    expect(thread[0]).not.toMatch(/https?:\/\//i);
     expect(thread[0]).toContain("this tweet was automated by AI.");
   });
 
@@ -49,11 +49,11 @@ describe("tweet composition", () => {
   it("validates single-tweet Luna drafts against URL, mention, and length rules", () => {
     const r: Release = { ...base, version: 2, credits: [{ handle: "skyhopper", reason: "double jump" }] };
     const good = [
-      "The replies gave him a double jump (@skyhopper). Comment what he gets next.\n\nplay https://populace.fun/\nhelp build https://populace.fun/compute/\n\nthis tweet was automated by AI.",
+      "The replies gave him a double jump (@skyhopper). Comment what he gets next.\n\nplay + help build: link in bio\n\nthis tweet was automated by AI.",
     ];
     expect(validateLunaThread(good, r)).toEqual(good);
     expect(validateLunaThread([good[0]!, "extra reply"], r)).toBeNull();
-    expect(validateLunaThread(["check out https://evil.example/"], r)).toBeNull();
+    expect(validateLunaThread(["check out https://populace.fun/"], r)).toBeNull();
     expect(validateLunaThread(["shoutout @uncredited_user"], r)).toBeNull();
     expect(validateLunaThread(["a".repeat(300)], r)).toBeNull();
   });

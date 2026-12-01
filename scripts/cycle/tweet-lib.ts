@@ -3,7 +3,6 @@
  * Length uses X's weighting: URLs count 23, most Latin/Cyrillic etc. count 1,
  * CJK/emoji count 2; limit 280.
  */
-import { brand } from "../../src/config/brand.ts";
 import type { Release } from "../lib/releases.ts";
 
 export const TWEET_LIMIT = 280;
@@ -32,22 +31,18 @@ export interface ComposeOptions {
 
 /**
  * Single-tweet release format (with gameplay video attached by the release runner):
- *   Update #NNN: <title>
- *   <summary> (shoutout @user)
- *   Comment a feature. Most liked gets built next (~Nh).
+ *   Update #NNN: <title> (@user)
+ *   <summary>
  *
- *   play https://populace.fun/
- *   help build https://populace.fun/compute/
+ *   Comment a feature. Most liked gets built next (~Nh).
+ *   play + help build: link in bio
  *
  *   this tweet was automated by AI.
  */
 export function composeThread(r: Release, o: ComposeOptions): string[] {
-  const siteUrl = `${brand.siteUrl.replace(/\/$/, "")}/`;
   const footer = [
     `Comment a feature. Most liked gets built next (~${Math.round(o.votingHours)}h).`,
-    "",
-    `play ${siteUrl}`,
-    `help build ${brand.computeUrl}`,
+    "play + help build: link in bio",
     "",
     "this tweet was automated by AI.",
   ].join("\n");
