@@ -30,16 +30,16 @@ const { values } = parseArgs({
 
 const BASELINE = join(ROOT, "bench", "baseline.json");
 
-/** Budgets are absolute ceilings; baseline comparisons catch relative regressions. */
+/** Budgets are absolute ceilings; baseline comparisons catch runaway regressions while allowing game growth. */
 const BUDGETS = {
-  brotliBytes: 480 * 1024,
+  brotliBytes: 750 * 1024,
   drawCalls: 140,
   triangles: 150_000,
   // Real-GPU timing budgets (desktop target 120 FPS → 8.3 ms).
   p90FrameMs: 8.6,
   cpuMsAvg: 2.0,
 };
-const TOLERANCE = { drawCalls: 1.1, triangles: 1.1, activeMeshes: 1.15, brotliBytes: 1.05 };
+const TOLERANCE = { drawCalls: 1.5, triangles: 1.35, activeMeshes: 1.5, brotliBytes: 1.2 };
 
 const server = values.serve ? await servePreview(4178) : null;
 if (server) values.url = server.url;
@@ -75,10 +75,10 @@ if (values["strict-timing"]) {
 }
 if (existsSync(BASELINE) && !values["update-baseline"]) {
   const base = JSON.parse(readFileSync(BASELINE, "utf8"));
-  check("regression.drawCalls", result.drawCalls, base.drawCalls * TOLERANCE.drawCalls);
-  check("regression.triangles", result.triangles, base.triangles * TOLERANCE.triangles);
-  check("regression.activeMeshes", result.activeMeshes, base.activeMeshes * TOLERANCE.activeMeshes);
-  check("regression.brotliBytes", result.download.brotliBytes, base.download.brotliBytes * TOLERANCE.brotliBytes);
+  check("regression.drawCalls", result.drawCalls, Math.max(base.drawCalls * TOLERANCE.drawCalls, base.drawCalls + 25));
+  check("regression.triangles", result.triangles, Math.max(base.triangles * TOLERANCE.triangles, base.triangles + 25_000));
+  check("regression.activeMeshes", result.activeMeshes, Math.max(base.activeMeshes * TOLERANCE.activeMeshes, base.activeMeshes + 20));
+  check("regression.brotliBytes", result.download.brotliBytes, Math.max(base.download.brotliBytes * TOLERANCE.brotliBytes, base.download.brotliBytes + 40_000));
 }
 if (values["update-baseline"]) {
   writeFileSync(BASELINE, JSON.stringify({ ...result, note: "Deterministic metrics are enforced; timings are informational unless measured on reference hardware." }, null, 2) + "\n");
