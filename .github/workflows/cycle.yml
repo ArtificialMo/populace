@@ -110,6 +110,11 @@ jobs:
         run: |
           git worktree add /tmp/trusted origin/main
           node /tmp/trusted/scripts/guard/policy.ts --repo "$PWD" --base origin/main
+      - name: Scope audit (trusted)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          VERSION_PADDED: ${{ needs.gate.outputs.next_padded }}
+        run: node /tmp/trusted/scripts/guard/scope-audit.ts --repo "$PWD" --base origin/main --plan ".cycle/$VERSION_PADDED/PLAN_INPUT.md"
       - run: npm ci
       - run: npm run typecheck && npm test && npm run build
       - run: npx playwright install --with-deps chromium && npm run e2e
