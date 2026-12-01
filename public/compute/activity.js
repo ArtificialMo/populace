@@ -62,16 +62,16 @@ function renderCycleBanner() {
   cycleBanner.dataset.phase = "dev";
   cycleTimer.hidden = true;
   if (queueState.busy > 0) {
-    cycleBadge.textContent = `Development begun · ${nextTag}`;
-    cycleStatus.textContent = `Voting ended — AI is building ${nextTag} right now.`;
+    cycleBadge.textContent = `Development started · ${nextTag}`;
+    cycleStatus.textContent = `Development started — AI is building ${nextTag} right now.`;
     cycleLink.innerHTML = 'View tweet <span aria-hidden="true">↗</span>';
   } else if (queueState.waiting > 0) {
-    cycleBadge.textContent = `Development begun · ${nextTag}`;
-    cycleStatus.textContent = `Voting ended — ${nextTag} is queued for a contributor.`;
+    cycleBadge.textContent = `Development started · ${nextTag}`;
+    cycleStatus.textContent = `Development started — ${nextTag} is queued for a contributor.`;
     cycleLink.innerHTML = 'View tweet <span aria-hidden="true">↗</span>';
   } else {
-    cycleBadge.textContent = `Voting ended · ${nextTag} next`;
-    cycleStatus.textContent = `Voting ended — waiting for top replies to start ${nextTag}.`;
+    cycleBadge.textContent = `Development started · ${nextTag}`;
+    cycleStatus.textContent = `Development started — waiting for top replies to build ${nextTag}.`;
     cycleLink.innerHTML = 'Reply on X <span aria-hidden="true">↗</span>';
   }
 }
