@@ -2,11 +2,11 @@
   "version": 5,
   "title": "Turbo Shift",
   "summary": "Transform into a robot-parts skateboard in 0.2 s near rails, spin 360 on double jumps, and shift into a car after sprinting.",
-  "status": "draft",
-  "publishedAt": null,
+  "status": "published",
+  "publishedAt": "2026-12-01T22:20:46.783Z",
   "tweet": {
-    "id": null,
-    "url": null
+    "id": "2127891451346387377",
+    "url": "https://x.com/populace_fun/status/2127891451346387377"
   },
   "votingWindow": null,
   "changes": [
@@ -36,5 +36,5 @@
     "commentsConsidered": 1,
     "totalLikes": 0
   },
-  "commit": null
+  "commit": "c691a517fd83e8911124ebe8c93a3b26839f1752"
 }
