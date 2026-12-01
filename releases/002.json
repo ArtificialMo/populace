@@ -2,11 +2,11 @@
   "version": 2,
   "title": "Sparks & Rails",
   "summary": "Grind chrome rails across the world, pull off flips and tricks, and shower the floor in sparks.",
-  "status": "draft",
-  "publishedAt": null,
+  "status": "published",
+  "publishedAt": "2026-12-01T10:03:02.657Z",
   "tweet": {
-    "id": null,
-    "url": null
+    "id": "2127705672745722075",
+    "url": "https://x.com/populace_fun/status/2127705672745722075"
   },
   "votingWindow": null,
   "changes": [
@@ -37,5 +37,5 @@
     "commentsConsidered": 2,
     "totalLikes": 2
   },
-  "commit": null
+  "commit": "fd81abf6a32a7c9318eca42a1f831e1e8f23d2d6"
 }
