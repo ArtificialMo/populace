@@ -271,6 +271,39 @@ export function isApproachingRail(
   return false;
 }
 
+/**
+ * Predictive ballistic raycast along `(vx, vy, vz)` with downward gravity `g` over
+ * `lookahead` seconds. Returns true if the predicted trajectory will intersect any
+ * rail's capture volume before the character arrives, so the 0.5 s skateboard
+ * transform begins smoothly ahead of contact.
+ */
+export function raycastRailTrajectory(
+  rails: readonly Rail[],
+  x: number,
+  y: number,
+  z: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  gravity: number,
+  lookahead: number,
+  radius: number,
+  excludeId: string | null,
+): boolean {
+  const steps = 6;
+  for (let i = 1; i <= steps; i++) {
+    const t = (i / steps) * lookahead;
+    const px = x + vx * t;
+    const py = y + vy * t - 0.5 * gravity * t * t;
+    const pz = z + vz * t;
+    if (py < 0.2) break;
+    if (isApproachingRail(rails, px, py, pz, radius, 0.55, 0.45, excludeId)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 let cachedRails: readonly Rail[] | null = null;
 
 /**

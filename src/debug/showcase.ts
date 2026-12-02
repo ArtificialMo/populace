@@ -2,25 +2,20 @@ import type { ScriptStep } from "../input/scripted.ts";
 
 /**
  * Default choreography for automated release gameplay videos (12 s).
- * Showcases sprinting >2 s to transform into Car Mode, double-jumping with a 360° spin,
- * morphing into the robot-parts skateboard on rail approach, grinding with blazing sparks,
- * and chaining flips across the 3-tier vertical rail park.
+ * Showcases Car Mode (>2 s sprint), predictive raycast Boat Mode across the
+ * East Cove water lagoon, and Skateboard rail grinding with transform flourishes.
  */
 export const SHOWCASE_STEPS: ScriptStep[] = [
-  // Sprint straight ahead for >2.4 s so the robot transforms into Car Mode and zooms!
-  { t: 2.5, moveY: 1, sprint: 1, lookYaw: 0.15 },
-  // Carve right in Car Mode toward the starter launch ramp and hop out into a 360° double jump!
-  { t: 0.7, moveX: 0.65, moveY: 0.75, sprint: 1, lookYaw: -0.35 },
+  // Sprint east-southeast for >2.2 s -> transforms into Car Mode with flourish, then raycast-morphs into Boat Mode entering East Cove water!
+  { t: 2.6, moveX: 0.94, moveY: -0.34, sprint: 1, lookYaw: 0.35 },
+  // Glide across the shimmering East Cove lagoon as the robot-parts boat!
+  { t: 2.0, moveX: 0.2, moveY: 0.98, sprint: 1, lookYaw: -0.45 },
+  // Carve north-west back out of the water (raycast exits boat mode before shore) toward the starter rail!
+  { t: 1.8, moveX: -0.7, moveY: 0.72, sprint: 1, lookYaw: -0.3 },
+  // Jump & double-jump with a 360° spin onto the rail (raycast enters skateboard mode ahead of contact)!
   { t: 0.3, moveY: 1, sprint: 1, jump: true },
-  { t: 0.55, moveY: 1, sprint: 1, jump: true, lookYaw: 0.3 },
-  // Grind up the rail as the robot-parts skateboard with massive sparks!
-  { t: 1.1, moveY: 1, sprint: 1, lookYaw: -0.25 },
-  { t: 0.7, moveY: 1, sprint: 1, trick: true, lookYaw: 0.25 },
-  // Double-jump off the rail into a quick trick and chain onto the Tier-2 wave rail!
-  { t: 0.26, moveY: 1, sprint: 1, jump: true },
-  { t: 0.48, moveY: 1, sprint: 1, jump: true, lookYaw: 0.3 },
-  { t: 1.6, moveY: 1, sprint: 1, lookYaw: -0.35 },
+  { t: 0.55, moveY: 1, sprint: 1, jump: true, lookYaw: 0.35 },
+  { t: 1.5, moveY: 1, sprint: 1, lookYaw: -0.25 },
   { t: 0.75, moveY: 1, sprint: 1, trick: true, lookYaw: 0.3 },
-  { t: 1.5, moveY: 1, sprint: 1, lookYaw: 0.25 },
-  { t: 1.56, moveY: 1, sprint: 1 },
+  { t: 2.5, moveY: 1, sprint: 1, lookYaw: -0.2 },
 ];

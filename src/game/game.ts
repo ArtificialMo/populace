@@ -14,15 +14,17 @@ import { ScriptedSource, type ScriptStep } from "../input/scripted.ts";
 import { SHOWCASE_STEPS } from "../debug/showcase.ts";
 import { CharacterController } from "./characterController.ts";
 import { getDefaultRails, type Rail } from "./rails.ts";
+import { getDefaultWaterZones, type WaterZone } from "./water.ts";
 import { flatWorld } from "./world.ts";
 import { FollowCamera } from "../camera/followCamera.ts";
 import { createEnvironment, type Environment } from "../render/environment.ts";
 import { createRailsVisual, type RailsVisual } from "../render/railsMesh.ts";
+import { createWaterVisual, type WaterVisual } from "../render/waterMesh.ts";
 import { createSparkFx, type SparkFx } from "../render/sparkFx.ts";
 import { AdaptiveResolution } from "../render/adaptiveResolution.ts";
 import { reflections as reflectionConfig } from "../config/graphics.ts";
 import { createRobot, type RobotRig } from "../robot/robotModel.ts";
-import { createRobotCar, createSkateboard, type SkateboardRig } from "../robot/skateboardMesh.ts";
+import { createRobotBoat, createRobotCar, createSkateboard, type SkateboardRig } from "../robot/skateboardMesh.ts";
 import { addRimLine } from "../render/rimLight.ts";
 import { addRobotShading } from "../render/robotShading.ts";
 import { createGlints, type Glints } from "../render/glint.ts";
@@ -69,10 +71,13 @@ export class Game {
   readonly env: Environment;
   readonly rails: readonly Rail[];
   readonly railsVisual: RailsVisual;
+  readonly waterZones: readonly WaterZone[];
+  readonly waterVisual: WaterVisual;
   readonly sparkFx: SparkFx;
   readonly robot: RobotRig;
   readonly skateboard: SkateboardRig;
   readonly car: SkateboardRig;
+  readonly boat: SkateboardRig;
   readonly animator: RobotAnimator;
   readonly resolution: AdaptiveResolution;
   readonly touch: TouchSource;
@@ -102,6 +107,7 @@ export class Game {
   private wasBracing = false;
   private wasBoardMode = false;
   private wasCarMode = false;
+  private wasBoatMode = false;
   private cpuMs = 0;
   private landedAccum = 0;
   private jumpedAccum = false;
@@ -146,19 +152,23 @@ export class Game {
     this.env = createEnvironment(scene, opts.quality);
     this.rails = getDefaultRails();
     this.railsVisual = createRailsVisual(scene, this.rails);
+    this.waterZones = getDefaultWaterZones();
+    this.waterVisual = createWaterVisual(scene, this.waterZones);
     this.sparkFx = createSparkFx(scene);
     this.robot = createRobot(scene);
     this.skateboard = createSkateboard(scene, this.robot.root);
     this.car = createRobotCar(scene, this.robot.root);
+    this.boat = createRobotBoat(scene, this.robot.root);
     const nonCasters = new Set<AbstractMesh>(this.robot.eyes);
     for (const m of this.robot.meshes) {
       if (!nonCasters.has(m) && m.name !== "glint") this.env.addShadowCaster(m as AbstractMesh);
     }
     this.env.addShadowCaster(this.skateboard.mesh);
     this.env.addShadowCaster(this.car.mesh);
-    this.animator = new RobotAnimator(this.robot, this.skateboard, this.car);
+    this.env.addShadowCaster(this.boat.mesh);
+    this.animator = new RobotAnimator(this.robot, this.skateboard, this.car, this.boat);
 
-    this.controller = new CharacterController(flatWorld, undefined, undefined, this.rails);
+    this.controller = new CharacterController(flatWorld, undefined, undefined, this.rails, undefined, this.waterZones);
     this.controller.yaw = Math.PI * 0.82; // face the camera slightly at the start — say hello
     this.prev.yaw = this.controller.yaw;
     this.camera = new FollowCamera(scene, 0);
@@ -365,18 +375,25 @@ export class Game {
       doubleJumpSpin: c.doubleJumpSpin,
       boardMode: c.boardMode,
       carMode: c.carMode,
+      boatMode: c.boatMode,
+      inWater: c.inWater,
       cameraYawRelative: Math.atan2(Math.sin(this.camera.yaw + Math.PI - root.rotation.y), Math.cos(this.camera.yaw + Math.PI - root.rotation.y)),
     });
 
     if (c.boardMode !== this.wasBoardMode) {
       this.wasBoardMode = c.boardMode;
       this.sound.morph(c.boardMode);
-      this.sparkFx.burst(rx, ry + 0.25, rz, c.boardMode ? 22 : 16);
+      this.sparkFx.flourish(rx, ry, rz, c.boardMode ? "board" : "robot");
     }
     if (c.carMode !== this.wasCarMode) {
       this.wasCarMode = c.carMode;
       this.sound.morph(c.carMode);
-      this.sparkFx.burst(rx, ry + 0.28, rz, c.carMode ? 26 : 16);
+      this.sparkFx.flourish(rx, ry, rz, c.carMode ? "car" : "robot");
+    }
+    if (c.boatMode !== this.wasBoatMode) {
+      this.wasBoatMode = c.boatMode;
+      this.sound.morph(c.boatMode);
+      this.sparkFx.flourish(rx, ry, rz, c.boatMode ? "boat" : "robot");
     }
 
     const ft = this.followTarget();
@@ -384,6 +401,7 @@ export class Game {
     ft.y = ry;
     ft.z = rz;
     this.camera.update(input, ft, dt);
+    this.waterVisual.update(this.time, this.camera.camera.position);
     this.checkDizzy(dt);
     this.env.follow(rx, ry, rz, 0, dt);
     // Massive flashy grinding sparks: continuous rooster tail on the rail + big bursts on latch/trick land!
@@ -467,8 +485,10 @@ export class Game {
   dispose(): void {
     window.removeEventListener("resize", this.onResize);
     this.railsVisual.dispose();
+    this.waterVisual.dispose();
     this.skateboard.dispose();
     this.car.dispose();
+    this.boat.dispose();
     this.sparkFx.dispose();
     this.sound.dispose();
     this.input.dispose();

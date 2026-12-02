@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CharacterController } from "../../src/game/characterController.ts";
 import { buildRail, getDefaultRails, sampleRail } from "../../src/game/rails.ts";
+import { getDefaultWaterZones, raycastWater, waterAt } from "../../src/game/water.ts";
 import { flatWorld } from "../../src/game/world.ts";
 import { emptyInput, type InputFrame } from "../../src/input/types.ts";
 import { grind } from "../../src/config/tuning.ts";
@@ -251,5 +252,30 @@ describe("Grind rails & tricks", () => {
     // Release sprint and stop -> reverts cleanly back to robot mode.
     run(c, {}, 1.0);
     expect(c.carMode).toBe(false);
+  });
+
+  it("uses predictive raycasts to transform into a boat before entering water and back to robot before leaving", () => {
+    const zones = getDefaultWaterZones();
+    expect(zones.length).toBeGreaterThanOrEqual(2);
+    // Spawn is dry.
+    expect(waterAt(zones, 0, 0)).toBeNull();
+    // Approaching East Cove (cx=18, cz=-4, r=11.5 -> western shore at x=6.5) from dry land at x=5.6 heading +X:
+    const c = new CharacterController(flatWorld, undefined, undefined, [], undefined, zones);
+    c.teleport(5.6, 0, -4, Math.PI / 2);
+    c.vx = 5.5;
+    c.step({ ...emptyInput(), moveX: 1, sprint: 1 }, 0, DT);
+    // Raycast triggers boatMode BEFORE physically crossing x=6.5!
+    expect(c.inWater).toBe(false);
+    expect(c.boatMode).toBe(true);
+
+    // Drive into the lagoon -> floats inWater in boatMode.
+    run(c, { moveX: 1, sprint: 1 }, 0.8);
+    expect(c.inWater).toBe(true);
+    expect(c.boatMode).toBe(true);
+    expect(c.speed).toBeGreaterThan(6);
+
+    // Raycast leaving water when heading out toward shore.
+    const exitRay = raycastWater(zones, 7.1, -4, -5.5, 0, 0.48);
+    expect(exitRay.leavingWater).toBe(true);
   });
 });

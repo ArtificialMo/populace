@@ -217,16 +217,16 @@ test("robot smoothly transforms into a skateboard to grind and back into a robot
     game.controller.grounded = false;
     game.controller.vz = 7;
     game.controller.vy = -1;
-    game.runScript([{ t: 0.6, moveY: 1, sprint: 1 }]);
-    game.simulate(0.45);
+    game.runScript([{ t: 0.8, moveY: 1, sprint: 1 }]);
+    game.simulate(0.6);
     const grindingBoardVisible = game.skateboard.mesh.isVisible;
     const grindingMorph = game.animator.boardMorph;
     // Jump off sideways onto the floor -> smoothly morphs back into robot!
     game.runScript([
       { t: 0.35, moveX: 1, jump: true },
-      { t: 1.5 },
+      { t: 1.8 },
     ]);
-    game.simulate(1.5);
+    game.simulate(1.8);
     return {
       initialBoardVisible,
       grindingBoardVisible,
@@ -274,6 +274,48 @@ test("sprinting over 2 seconds transforms the robot into a car and stopping reve
   expect(result.duringSpeed).toBeGreaterThan(7);
   expect(result.afterCarMode).toBe(false);
   expect(result.afterCarVisible).toBe(false);
+  expect(w.errors).toEqual([]);
+  expect(w.external).toEqual([]);
+});
+
+test("raycast transforms the robot into a boat entering water and back to robot leaving water", async ({ page }) => {
+  const w = await openGame(page, "quality=high&scale=0.5");
+  const result = await page.evaluate(async () => {
+    const game = (window as unknown as { __game: Game }).__game;
+    game.paused = true;
+    const beforeBoat = game.boat.mesh.isVisible;
+    // Run into East Cove water lagoon (cx=18, cz=-4, r=11.5 -> western shore at x=6.5).
+    game.controller.teleport(4.5, 0, -4, Math.PI / 2);
+    game.runScript([{ t: 1.5, moveX: 1, sprint: 1 }]);
+    game.simulate(1.1);
+    const inWater = game.controller.inWater;
+    const boatMode = game.controller.boatMode;
+    const boatVisible = game.boat.mesh.isVisible;
+    const boatMorph = game.animator.boatMorph;
+    // Drive straight back west (-X) onto dry shore -> raycast exits boat mode and unfolds robot!
+    game.camera.yaw = 0;
+    game.runScript([
+      { t: 1.8, moveX: -1, sprint: 1 },
+      { t: 0.9 },
+    ]);
+    game.simulate(2.6);
+    return {
+      beforeBoat,
+      inWater,
+      boatMode,
+      boatVisible,
+      boatMorph,
+      afterInWater: game.controller.inWater,
+      afterBoatVisible: game.boat.mesh.isVisible,
+    };
+  });
+  expect(result.beforeBoat).toBe(false);
+  expect(result.inWater).toBe(true);
+  expect(result.boatMode).toBe(true);
+  expect(result.boatVisible).toBe(true);
+  expect(result.boatMorph).toBeGreaterThan(0.8);
+  expect(result.afterInWater).toBe(false);
+  expect(result.afterBoatVisible).toBe(false);
   expect(w.errors).toEqual([]);
   expect(w.external).toEqual([]);
 });

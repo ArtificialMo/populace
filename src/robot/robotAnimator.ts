@@ -66,6 +66,10 @@ export interface AnimInput {
   boardMode?: boolean;
   /** True when the robot should smoothly morph into car mode. */
   carMode?: boolean;
+  /** True when the robot should smoothly morph into boat mode. */
+  boatMode?: boolean;
+  /** True while physically gliding on water. */
+  inWater?: boolean;
 }
 
 type Expression = "neutral" | "squint" | "wide" | "squeeze";
@@ -77,6 +81,7 @@ export class RobotAnimator {
   private grindBlend = new Spring(0, 5.5, 0.85);
   private boardMorphVal = 0;
   private carMorphVal = 0;
+  private boatMorphVal = 0;
   private robotVisible = true;
   private lean = new Spring(0, 2.4, 0.8);
   private bank = new Spring(0, 2.2, 0.8);
@@ -170,20 +175,32 @@ export class RobotAnimator {
   private readonly rig: RobotRig;
   private readonly skateboard: SkateboardRig | null;
   private readonly car: SkateboardRig | null;
-  constructor(rig: RobotRig, skateboard: SkateboardRig | null = null, car: SkateboardRig | null = null) {
+  private readonly boat: SkateboardRig | null;
+  constructor(
+    rig: RobotRig,
+    skateboard: SkateboardRig | null = null,
+    car: SkateboardRig | null = null,
+    boat: SkateboardRig | null = null,
+  ) {
     this.rig = rig;
     this.skateboard = skateboard;
     this.car = car;
+    this.boat = boat;
   }
 
-  /** Current 0..1 smooth robot -> skateboard morph value (0.2 s transform). */
+  /** Current 0..1 smooth robot -> skateboard morph value (0.5 s transform). */
   get boardMorph(): number {
     return this.boardMorphVal;
   }
 
-  /** Current 0..1 smooth robot -> car morph value (0.2 s transform). */
+  /** Current 0..1 smooth robot -> car morph value (0.5 s transform). */
   get carMorph(): number {
     return this.carMorphVal;
+  }
+
+  /** Current 0..1 smooth robot -> boat morph value (0.5 s transform). */
+  get boatMorph(): number {
+    return this.boatMorphVal;
   }
 
   update(s: AnimInput): void {
@@ -437,24 +454,31 @@ export class RobotAnimator {
       r.pelvis.rotation.x += Math.sin(Math.PI * djSpin) * 0.22;
     }
 
-    // ---- Exact 0.2 s (2/10 sec) mechanical Robot <-> Skateboard & Robot <-> Car morphs ----
+    // ---- Half-second (0.5 s) mechanical Robot <-> Skateboard, Car & Boat morphs with visual pop flourish ----
     const morphStep = dt / Math.max(0.05, CAR.morphDuration);
     const boardTarget = s.boardMode ? 1 : 0;
-    const carTarget = s.carMode && !s.boardMode ? 1 : 0;
+    const boatTarget = s.boatMode && !s.boardMode ? 1 : 0;
+    const carTarget = s.carMode && !s.boardMode && !s.boatMode ? 1 : 0;
     this.boardMorphVal = clamp01(
       this.boardMorphVal + clamp(boardTarget - this.boardMorphVal, -morphStep, morphStep),
     );
     this.carMorphVal = clamp01(
       this.carMorphVal + clamp(carTarget - this.carMorphVal, -morphStep, morphStep),
     );
+    this.boatMorphVal = clamp01(
+      this.boatMorphVal + clamp(boatTarget - this.boatMorphVal, -morphStep, morphStep),
+    );
     const bm = smoothstep(0, 1, this.boardMorphVal);
     const cm = smoothstep(0, 1, this.carMorphVal);
-    const vehicleMorph = Math.max(bm, cm);
+    const wm = smoothstep(0, 1, this.boatMorphVal);
+    const vehicleMorph = Math.max(bm, cm, wm);
+    // Elastic mid-morph scale flourish so every transform visibly pops!
+    const morphFlourish = Math.sin(Math.PI * vehicleMorph) * 0.18;
     const robotFold = smoothstep(0.05, 0.8, vehicleMorph);
-    const robotScale = Math.max(0.001, 1 - robotFold);
+    const robotScale = Math.max(0.001, (1 - robotFold) * (1 + morphFlourish * 0.6));
     r.pelvis.scaling.set(robotScale, robotScale * (1 - robotFold * 0.35), robotScale);
-    r.pelvis.position.y = lerp(r.pelvis.position.y, cm > bm ? 0.22 : 0.12, robotFold);
-    r.pelvis.rotation.y += robotFold * (bm >= cm ? Math.PI : Math.PI * 0.5);
+    r.pelvis.position.y = lerp(r.pelvis.position.y, cm > bm || wm > bm ? 0.22 : 0.12, robotFold);
+    r.pelvis.rotation.y += robotFold * Math.PI;
     const showRobot = vehicleMorph < 0.88;
     if (showRobot !== this.robotVisible) {
       this.robotVisible = showRobot;
@@ -465,11 +489,10 @@ export class RobotAnimator {
       this.skateboard.setVisible(showBoard);
       if (showBoard) {
         const unfold = smoothstep(0.1, 0.9, bm);
-        const bs = Math.max(0.01, unfold);
+        const bs = Math.max(0.01, unfold * (1 + Math.sin(Math.PI * bm) * 0.16));
         const bRoot = this.skateboard.root;
         bRoot.scaling.set(bs, bs, bs);
-        bRoot.position.y = 0.088 + grindVib + (1 - unfold) * 0.14;
-        // Classic boardslide angle on rail, straightening slightly in mid-air + full 360° skateboard flips!
+        bRoot.position.y = 0.088 + grindVib + (1 - unfold) * 0.18;
         let bx = (1 - unfold) * 0.45;
         let by = grindW * 0.58 + (1 - unfold) * Math.PI;
         let bz = -grindW * grindLean * 0.32;
@@ -490,15 +513,30 @@ export class RobotAnimator {
       this.car.setVisible(showCar);
       if (showCar) {
         const unfold = smoothstep(0.1, 0.9, cm);
-        const cs = Math.max(0.01, unfold);
+        const cs = Math.max(0.01, unfold * (1 + Math.sin(Math.PI * cm) * 0.14));
         const cRoot = this.car.root;
         cRoot.scaling.set(cs, cs * (0.75 + 0.25 * unfold), cs);
         const roadVib = s.grounded ? Math.sin(t * 48) * 0.005 * clamp01(speed / CAR.topSpeed) : 0;
-        cRoot.position.y = roadVib + (1 - unfold) * 0.12;
-        // Responsive chassis suspension pitch on accel/brake + body roll into turns!
+        cRoot.position.y = roadVib + (1 - unfold) * 0.16;
         const suspPitch = clamp(-s.forwardAccel * 0.008, -0.1, 0.1);
         const suspRoll = clamp(s.yawRate * 0.045, -0.18, 0.18);
-        cRoot.rotation.set(suspPitch, djAngle, suspRoll);
+        cRoot.rotation.set(suspPitch, djAngle + (1 - unfold) * Math.PI * 0.5, suspRoll);
+      }
+    }
+    if (this.boat) {
+      const showBoat = wm > 0.04;
+      this.boat.setVisible(showBoat);
+      if (showBoat) {
+        const unfold = smoothstep(0.1, 0.9, wm);
+        const bs = Math.max(0.01, unfold * (1 + Math.sin(Math.PI * wm) * 0.14));
+        const bRoot = this.boat.root;
+        bRoot.scaling.set(bs, bs, bs);
+        const waveBob = s.inWater ? Math.sin(t * 3.8) * 0.025 + Math.cos(t * 2.5) * 0.015 : 0;
+        bRoot.position.y = 0.02 + waveBob + (1 - unfold) * 0.18;
+        // Speedboat nose-up planing pitch at speed + carving roll into turns!
+        const planePitch = -clamp(speed * 0.018, 0, 0.16) + (s.inWater ? Math.sin(t * 3.2) * 0.03 : 0);
+        const carveRoll = clamp(s.yawRate * 0.06, -0.24, 0.24) + (s.inWater ? Math.cos(t * 2.4) * 0.025 : 0);
+        bRoot.rotation.set(planePitch, djAngle + (1 - unfold) * Math.PI * 0.5, carveRoll);
       }
     }
 

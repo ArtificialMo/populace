@@ -104,8 +104,21 @@ export const car = {
   turnRate: 5.8,
   /** Grace time after releasing sprint before transforming back to robot. s */
   exitGraceTime: 0.35,
-  /** Duration of the robot <-> skateboard and robot <-> car transform animations. s (2/10 sec) */
-  morphDuration: 0.2,
+  /** Duration of the robot <-> skateboard, car, and boat transform animations. s (half a second) */
+  morphDuration: 0.5,
+} as const;
+
+export const boat = {
+  /** Top gliding speed on water. m/s */
+  topSpeed: 9.8,
+  /** Forward acceleration on water. m/s² */
+  acceleration: 12,
+  /** Water drag deceleration when coasting. m/s² */
+  deceleration: 5.5,
+  /** Steering turn rate on water. rad/s */
+  turnRate: 4.8,
+  /** Predictive raycast lookahead time to trigger transforms before contact. s */
+  raycastLookahead: 0.48,
 } as const;
 
 export const camera = {

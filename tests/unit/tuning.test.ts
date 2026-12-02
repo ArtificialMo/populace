@@ -38,6 +38,10 @@ describe("tuning sanity", () => {
   it("car", () => {
     expect(T.car.sprintTriggerTime).toBeGreaterThanOrEqual(1);
     expect(T.car.topSpeed).toBeGreaterThan(T.movement.runSpeed);
-    expect(T.car.morphDuration).toBeCloseTo(0.2, 2);
+    expect(T.car.morphDuration).toBeCloseTo(0.5, 2);
+  });
+  it("boat", () => {
+    expect(T.boat.topSpeed).toBeGreaterThan(T.movement.runSpeed);
+    expect(T.boat.raycastLookahead).toBeGreaterThan(0.2);
   });
 });

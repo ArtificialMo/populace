@@ -255,3 +255,38 @@ export function createRobotCar(scene: Scene, parent: TransformNode): SkateboardR
 
   return finishMorphMesh("robotCar", scene, parent, 0, g);
 }
+
+/** Robot-parts speedboat: cream shell hull & prow, dark visor windscreen, cyan eye bow lights, coral trim & antenna mast, metallic jet outboard. */
+export function createRobotBoat(scene: Scene, parent: TransformNode): SkateboardRig {
+  const g: Geom = { positions: [], normals: [], indices: [], colors: [] };
+  const shell = palette.robotShell;
+  const accent = palette.robotAccent;
+  const joint = palette.robotJoint;
+  const visor = palette.robotVisor;
+  const eyeGlow = palette.robotEyes;
+
+  // Main speedboat hull (cream robot shell) + tapered upturned bow prow + dark keel.
+  addBox(g, 0, 0.16, -0.04, 0.36, 0.11, 0.56, shell);
+  addBox(g, 0, 0.05, -0.02, 0.28, 0.045, 0.52, joint);
+  addBox(g, 0, 0.21, 0.62, 0.24, 0.095, 0.2, shell, -0.24);
+  addBox(g, 0, 0.25, 0.82, 0.12, 0.075, 0.11, shell, -0.34);
+
+  // Coral gunwale racing trim along both sides + center bow stripe.
+  addBox(g, -0.365, 0.24, -0.02, 0.025, 0.032, 0.55, accent);
+  addBox(g, 0.365, 0.24, -0.02, 0.025, 0.032, 0.55, accent);
+  addBox(g, 0, 0.295, 0.42, 0.07, 0.008, 0.28, accent, -0.14);
+
+  // Robot head visor forms the swept cockpit windscreen + glowing cyan eye bow lights!
+  addBox(g, 0, 0.34, 0.1, 0.26, 0.09, 0.2, visor, -0.35);
+  addBox(g, 0, 0.3, -0.12, 0.25, 0.05, 0.22, joint);
+  addBox(g, -0.15, 0.25, 0.72, 0.055, 0.032, 0.025, eyeGlow, -0.24);
+  addBox(g, 0.15, 0.25, 0.72, 0.055, 0.032, 0.025, eyeGlow, -0.24);
+
+  // Metallic battery-pack outboard jet thruster at the stern + coral antenna mast!
+  addBox(g, 0, 0.18, -0.66, 0.13, 0.14, 0.09, joint);
+  addBox(g, 0, 0.12, -0.76, 0.09, 0.065, 0.06, accent);
+  addBox(g, 0, 0.52, -0.48, 0.014, 0.18, 0.014, joint, -0.14);
+  addBox(g, 0, 0.71, -0.51, 0.036, 0.036, 0.036, accent);
+
+  return finishMorphMesh("robotBoat", scene, parent, 0.02, g);
+}

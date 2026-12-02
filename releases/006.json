@@ -1,0 +1,40 @@
+{
+  "version": 6,
+  "title": "Land, Rail & Sea",
+  "summary": "Half-second robot-parts transforms with spark flourishes, predictive raycasts, shimmering water lagoons, and a boat form.",
+  "status": "draft",
+  "publishedAt": null,
+  "tweet": {
+    "id": null,
+    "url": null
+  },
+  "votingWindow": null,
+  "changes": [
+    "Half-second (0.5 s) transform animations for skateboard, car, and boat forms built strictly from the robot's colors and parts",
+    "Swirling spark ring, starburst flash, and elastic pop flourish on every transformation",
+    "Predictive velocity raycasts trigger skateboard, boat, and robot transforms before you reach a rail, shoreline, or the floor",
+    "Two shimmering water lagoons (East Cove and West Oasis) and a fast robot-parts boat form with bow headlights, visor windscreen, and wave bob"
+  ],
+  "fixes": [],
+  "winners": [
+    {
+      "postId": "2128139637767958993",
+      "author": "CarboyStudios",
+      "summary": "0.5 s robot-parts transforms with visual flourishes, predictive raycast entry/exit, water lagoons, and a boat transformation",
+      "likes": 0,
+      "kind": "feature"
+    }
+  ],
+  "credits": [
+    {
+      "handle": "CarboyStudios",
+      "reason": "suggested 0.5 s robot-parts transforms with flourishes, raycast entry/exit, water, and boat mode",
+      "postId": "2128139637767958993"
+    }
+  ],
+  "stats": {
+    "commentsConsidered": 1,
+    "totalLikes": 0
+  },
+  "commit": null
+}

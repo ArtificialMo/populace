@@ -6,11 +6,12 @@
  * buffer, variable height), gravity, ground contact, rail grinding, flips/tricks,
  * and the combo meter. Animation, effects, and HUD read its public state.
  */
-import { movement as defaultMovement, jumping as defaultJumping, grind as defaultGrind, car as defaultCar } from "../config/tuning.ts";
+import { movement as defaultMovement, jumping as defaultJumping, grind as defaultGrind, car as defaultCar, boat as defaultBoat } from "../config/tuning.ts";
 import { clamp, lerp, stepAngle, angleDelta, rng } from "../core/math.ts";
 import type { InputFrame } from "../input/types.ts";
 import type { World } from "./world.ts";
-import { findGrindLatch, isApproachingRail, sampleRail, type Rail, type RailSample } from "./rails.ts";
+import { findGrindLatch, isApproachingRail, raycastRailTrajectory, sampleRail, type Rail, type RailSample } from "./rails.ts";
+import { raycastWater, waterAt, type WaterZone } from "./water.ts";
 
 type Numeric<T> = { -readonly [K in keyof T]: T[K] extends number ? number : T[K] };
 export type MovementParams = Numeric<typeof defaultMovement>;
@@ -64,6 +65,10 @@ export class CharacterController {
   boardMode = false;
   /** True when the robot has sprinted for >2 s and transformed into car mode. */
   carMode = false;
+  /** True when on water or raycast predicts entering water (boat transform). */
+  boatMode = false;
+  /** True while physically floating on a water lagoon. */
+  inWater = false;
   /** Continuous seconds spent sprinting on the ground. */
   sprintTimer = 0;
 
@@ -130,6 +135,7 @@ export class CharacterController {
 
   private readonly world: World;
   private readonly rails: readonly Rail[];
+  private readonly waterZones: readonly WaterZone[];
   move: MovementParams;
   jump: JumpParams;
   grind: GrindParams;
@@ -140,12 +146,14 @@ export class CharacterController {
     jump: JumpParams = { ...defaultJumping },
     rails: readonly Rail[] = [],
     grindParams: GrindParams = { ...defaultGrind },
+    waterZones: readonly WaterZone[] = [],
   ) {
     this.world = world;
     this.move = move;
     this.jump = jump;
     this.rails = rails;
     this.grind = grindParams;
+    this.waterZones = waterZones;
   }
 
   get speed(): number {
@@ -192,6 +200,8 @@ export class CharacterController {
     this.carExitTimer = 0;
     this.boardMode = false;
     this.carMode = false;
+    this.boatMode = false;
+    this.inWater = false;
     this.sprintTimer = 0;
     this.grinding = false;
     this.grindRail = null;
@@ -454,12 +464,18 @@ export class CharacterController {
       ix *= inv;
       iz *= inv;
     }
-    const targetSpeed = mag * (this.carMode ? defaultCar.topSpeed : lerp(m.walkSpeed, m.runSpeed, clamp(input.sprint, 0, 1)));
+    const targetSpeed =
+      mag *
+      (this.inWater
+        ? defaultBoat.topSpeed
+        : this.carMode
+          ? defaultCar.topSpeed
+          : lerp(m.walkSpeed, m.runSpeed, clamp(input.sprint, 0, 1)));
     const tx = ix * targetSpeed;
     const tz = iz * targetSpeed;
 
-    // --- Car Mode trigger: sprint continuously for > 2 seconds to transform into a car! ---
-    if (this.grounded && !this.boardMode) {
+    // --- Car Mode trigger: sprint continuously for > 2 seconds on dry ground to transform into a car! ---
+    if (this.grounded && !this.boardMode && !this.boatMode && !this.inWater) {
       const sprintingNow = input.sprint > 0.5 && mag > 0.2 && this.speed > m.walkSpeed * 1.1;
       if (sprintingNow) {
         this.sprintTimer += dt;
@@ -477,7 +493,7 @@ export class CharacterController {
           }
         }
       }
-    } else if (this.boardMode) {
+    } else if (this.boardMode || this.boatMode || this.inWater) {
       this.carMode = false;
       this.sprintTimer = 0;
       this.carExitTimer = 0;
@@ -488,7 +504,9 @@ export class CharacterController {
     const dvz = tz - this.vz;
     const dvLen = Math.hypot(dvx, dvz);
     let rate: number;
-    if (targetSpeed < 1e-3) rate = m.groundDeceleration;
+    if (this.inWater) {
+      rate = targetSpeed < 1e-3 ? defaultBoat.deceleration : defaultBoat.acceleration;
+    } else if (targetSpeed < 1e-3) rate = m.groundDeceleration;
     else if (this.vx * tx + this.vz * tz < 0) rate = m.turnaroundDeceleration;
     else rate = this.carMode ? defaultCar.acceleration : m.groundAcceleration;
     if (!this.grounded) {
@@ -511,9 +529,11 @@ export class CharacterController {
     let wantYaw = this.yaw;
     if (mag > 0.05) wantYaw = Math.atan2(ix, iz);
     else if (speed > 0.3) wantYaw = Math.atan2(this.vx, this.vz);
-    const turnRate = this.carMode
-      ? defaultCar.turnRate
-      : lerp(m.turnRateSlow, m.turnRateFast, clamp(speed / m.runSpeed, 0, 1));
+    const turnRate = this.inWater
+      ? defaultBoat.turnRate
+      : this.carMode
+        ? defaultCar.turnRate
+        : lerp(m.turnRateSlow, m.turnRateFast, clamp(speed / m.runSpeed, 0, 1));
     this.yaw = stepAngle(this.yaw, wantYaw, turnRate * dt * (this.grounded ? 1 : 0.6));
     this.yawRate = angleDelta(prevYaw, this.yaw) / dt;
     const fwd = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
@@ -614,6 +634,8 @@ export class CharacterController {
         this.grinding = true;
         this.boardMode = true;
         this.carMode = false;
+        this.boatMode = false;
+        this.inWater = false;
         this.sprintTimer = 0;
         this.doubleJumpSpinTimer = 0;
         this.doubleJumpSpin = 0;
@@ -648,10 +670,12 @@ export class CharacterController {
       }
     }
 
-    // --- Ground contact ---
+    // --- Ground & Water surface contact ---
+    const waterZone = this.waterZones.length > 0 ? waterAt(this.waterZones, this.x, this.z) : null;
     const hit = this.world.groundAt(this.x, this.z);
-    if (hit) {
-      if (this.y <= hit.height) {
+    const surfaceHeight = waterZone ? waterZone.surfaceY : (hit ? hit.height : -Infinity);
+    if (hit || waterZone) {
+      if (this.y <= surfaceHeight) {
         if (!this.grounded) {
           this.events.landed = Math.max(0, -this.vy);
           this.trickKind = null;
@@ -659,9 +683,10 @@ export class CharacterController {
           this.railHopY = 0;
           this.railTrick = false;
         }
-        this.y = hit.height;
+        this.y = surfaceHeight;
         this.vy = 0;
         this.grounded = true;
+        this.inWater = waterZone !== null;
         this.jumping = false;
         this.airTime = 0;
         this.airJumpsLeft = 1;
@@ -670,26 +695,74 @@ export class CharacterController {
         this.doubleJumpSpinTimer = 0;
         this.doubleJumpSpin = 0;
         this.boardMode = false;
-      } else if (this.grounded && this.y - hit.height < 0.05 && this.vy <= 0) {
-        this.y = hit.height; // stick to gentle slopes/steps
+      } else if (this.grounded && this.y - surfaceHeight < 0.08 && this.vy <= 0) {
+        this.y = surfaceHeight; // stick to gentle slopes/water
+        this.inWater = waterZone !== null;
       } else {
         this.grounded = false;
+        this.inWater = false;
       }
     } else {
       this.grounded = false;
+      this.inWater = false;
     }
 
-    // Smoothly anticipate skateboard mode when airborne near a rail, and shift back to robot as he gets close to the ground.
+    // --- Predictive raycasts to enter & exit transforms BEFORE reaching rails, ground, or water ---
+    const lookahead = defaultBoat.raycastLookahead;
+    const waterRay =
+      this.waterZones.length > 0
+        ? raycastWater(this.waterZones, this.x, this.z, this.vx, this.vz, lookahead)
+        : { hitWater: false, leavingWater: false };
+
     if (!this.grounded && !this.grinding) {
-      const approaching =
+      const fallG = j.gravity * j.fallGravityMultiplier;
+      const railRayHit =
         this.rails.length > 0 &&
-        this.vy <= 3.6 &&
-        isApproachingRail(this.rails, this.x, this.y, this.z, 1.35, 1.15, 0.8, this.reLatchRailId);
-      const descendingToFloor = this.y < 0.72 && this.vy < -0.5 && !approaching;
-      this.boardMode = approaching || (this.launchedFromRail && !descendingToFloor);
-      if (this.boardMode) this.carMode = false;
+        (isApproachingRail(this.rails, this.x, this.y, this.z, 1.35, 1.15, 0.8, this.reLatchRailId) ||
+          raycastRailTrajectory(
+            this.rails,
+            this.x,
+            this.y,
+            this.z,
+            this.vx,
+            this.vy,
+            this.vz,
+            fallG,
+            lookahead,
+            0.95,
+            this.reLatchRailId,
+          ));
+      // Ballistic ground raycast: time until touching y = 0.
+      const disc = this.vy * this.vy + 2 * fallG * Math.max(0, this.y);
+      const timeToGround = (this.vy + Math.sqrt(disc)) / fallG;
+      const landingX = this.x + this.vx * timeToGround;
+      const landingZ = this.z + this.vz * timeToGround;
+      const landingInWater = this.waterZones.length > 0 && waterAt(this.waterZones, landingX, landingZ) !== null;
+      const approachingDryGround = timeToGround <= lookahead && this.vy < 1.5 && !landingInWater && !railRayHit;
+
+      if (railRayHit) {
+        this.boardMode = true;
+        this.boatMode = false;
+        this.carMode = false;
+      } else if (landingInWater && timeToGround <= lookahead + 0.15) {
+        this.boatMode = true;
+        this.boardMode = false;
+        this.carMode = false;
+      } else {
+        this.boardMode = this.launchedFromRail && !approachingDryGround;
+        this.boatMode = false;
+        if (this.boardMode) this.carMode = false;
+      }
     } else if (this.grounded) {
       this.boardMode = false;
+      // Predictive water raycast on the surface: transform into boat BEFORE entering water,
+      // and transform back to robot BEFORE reaching dry shore!
+      if (this.inWater) {
+        this.boatMode = !waterRay.leavingWater;
+      } else {
+        this.boatMode = waterRay.hitWater;
+      }
+      if (this.boatMode) this.carMode = false;
     }
 
     this.tickComboMeter(dt);

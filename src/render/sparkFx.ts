@@ -117,6 +117,8 @@ export interface SparkFx {
   emitGrind(x: number, y: number, z: number, vx: number, vy: number, vz: number, dt: number): void;
   /** Dramatic radial spark burst (on rail latch or landing a rail trick). */
   burst(x: number, y: number, z: number, count?: number): void;
+  /** Swirling energy-ring & starburst visual flourish on every robot <-> vehicle transform. */
+  flourish(x: number, y: number, z: number, mode?: "board" | "car" | "boat" | "robot"): void;
   update(dt: number): void;
   dispose(): void;
 }
@@ -272,6 +274,36 @@ export function createSparkFx(scene: Scene): SparkFx {
           0.095 + rand() * 0.08,
           false,
         );
+      }
+    },
+    flourish(x, y, z, mode = "robot") {
+      // Twin hot starburst flashes + swirling 360° helical ring of sparks around the robot!
+      spawn(x, y + 0.35, z, 0, 0, 0, 0.26, 1.85, 0, true);
+      spawn(x, y + 0.35, z, 0, 0, 0, 0.18, 1.25, 0, true);
+      const count = 42;
+      const tint = mode === "boat" ? -0.45 : mode === "car" ? 0.35 : 0.1;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const r = 0.35 + (i % 3) * 0.12;
+        const tangential = 3.4 + rand() * 2.2;
+        const radial = 2.2 + rand() * 2.6;
+        const vy = 1.8 + (i / count) * 3.2 + rand() * 1.2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        spawn(
+          x + ca * r,
+          y + 0.12 + (i / count) * 0.55,
+          z + sa * r,
+          ca * radial - sa * tangential,
+          vy,
+          sa * radial + ca * tangential,
+          0.38 + rand() * 0.28,
+          0.06 + rand() * 0.045,
+          0.09 + rand() * 0.05,
+          false,
+        );
+        const p = pool[(next - 1 + MAX_SPARKS) % MAX_SPARKS]!;
+        p.hue = Math.max(0, Math.min(1, p.hue + tint));
       }
     },
     update(dt) {
