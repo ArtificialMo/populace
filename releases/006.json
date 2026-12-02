@@ -2,11 +2,11 @@
   "version": 6,
   "title": "Land, Rail & Sea",
   "summary": "Half-second robot-parts transforms with spark flourishes, predictive raycasts, shimmering water lagoons, and a boat form.",
-  "status": "draft",
-  "publishedAt": null,
+  "status": "published",
+  "publishedAt": "2026-12-02T15:35:45.318Z",
   "tweet": {
-    "id": null,
-    "url": null
+    "id": "2128151655761719670",
+    "url": "https://x.com/populace_fun/status/2128151655761719670"
   },
   "votingWindow": null,
   "changes": [
@@ -36,5 +36,5 @@
     "commentsConsidered": 1,
     "totalLikes": 0
   },
-  "commit": null
+  "commit": "2bdfb5456a1715d1c2214f397b41c311ea27aa1e"
 }
