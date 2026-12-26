@@ -53,20 +53,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: x-read
+    outputs:
+      eligible: ${{ steps.collect.outputs.eligible }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
-      - run: node scripts/cycle/collect.ts ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--live' || '' }} --version ${{ needs.gate.outputs.next }}
+      - id: collect
+        run: node scripts/cycle/collect.ts ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--live' || '' }} --version ${{ needs.gate.outputs.next }}
         env:
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
       - uses: actions/upload-artifact@v4
+        if: steps.collect.outputs.eligible == 'true'
         with: { name: cycle-input, path: .cycle/, include-hidden-files: true }
 
   develop:
     needs: [gate, collect]
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    if: ${{ needs.collect.outputs.eligible == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
